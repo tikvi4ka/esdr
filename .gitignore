@@ -1,0 +1,13 @@
+# GHDL generated files
+work-obj*.cf
+*.vcd
+*.ghw
+
+# Simulation/build output
+build/
+sim_output/
+
+# OS/editor junk
+.DS_Store
+Thumbs.db
+.vscode/
