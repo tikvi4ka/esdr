@@ -2,9 +2,6 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- ============================================================================
--- Base Unit Input Decoder
---
 -- Takes received UART bytes and decodes Robot Controller command frames:
 --   [SOF] [LENGTH] [COMMAND] [PAYLOAD] [CRC]
 --
@@ -18,9 +15,6 @@ use ieee.numeric_std.all;
 --   0x04 RESUME       no payload,          length = 0x01
 --   0x10 STATUS_REQ   no payload,          length = 0x01
 --   0x20 RESET_ERROR  no payload,          length = 0x01
---
--- Output signals are one-clock pulses when a complete frame was received.
--- ============================================================================
 
 entity bu_input_decoder is
     port (
@@ -70,8 +64,6 @@ architecture rtl of bu_input_decoder is
     constant C_ERR_COMM        : std_logic_vector(7 downto 0) := x"04";
     constant C_ERR_CRC         : std_logic_vector(7 downto 0) := x"06";
 
-    -- Length means number of bytes from COMMAND to payload end.
-    -- For current Robot Controller commands max length is 2.
     constant C_MAX_LENGTH : integer := 2;
 
     type state_t is (
@@ -91,11 +83,8 @@ architecture rtl of bu_input_decoder is
     signal payload_index_s : integer range 0 to C_MAX_LENGTH - 1 := 0;
     signal crc_calc_s      : std_logic_vector(7 downto 0) := (others => '0');
 
-    -- ------------------------------------------------------------------------
     -- CRC-8 helper
-    -- Polynomial: x^8 + x^2 + x + 1 = 0x07, init value = 0x00.
-    -- Must match the output encoder and Robot Controller.
-    -- ------------------------------------------------------------------------
+
     function crc8_update(
         crc_in  : std_logic_vector(7 downto 0);
         data_in : std_logic_vector(7 downto 0)
@@ -142,7 +131,7 @@ begin
     begin
         if rising_edge(clk_i) then
 
-            -- Default: all event outputs are 1-clock pulses.
+            -- all outputs are 1clk pulses
             frame_valid_o     <= '0';
             crc_ok_o          <= '0';
             cmd_valid_o       <= '0';
@@ -168,7 +157,7 @@ begin
                 error_code_o    <= C_ERR_NONE;
 
             else
-                -- UART-level framing error. This means the byte itself was broken.
+                -- byte was broken
                 if rx_framing_error_i = '1' then
                     frame_valid_o   <= '0';
                     crc_ok_o        <= '0';
@@ -191,7 +180,7 @@ begin
 
                         when S_GET_LENGTH =>
                             if rx_data_i = x"00" or to_integer(unsigned(rx_data_i)) > C_MAX_LENGTH then
-                                -- Impossible length for our Robot Controller commands.
+                                -- Impossible length for our Robot Controller commands
                                 frame_valid_o   <= '0';
                                 crc_ok_o        <= '0';
                                 cmd_valid_o     <= '0';
@@ -211,7 +200,7 @@ begin
                             next_crc_v := crc8_update(crc_calc_s, rx_data_i);
                             crc_calc_s <= next_crc_v;
 
-                            -- If length = 1, command has no payload.
+                            -- length 1 no payload
                             if length_s = 1 then
                                 state_s <= S_GET_CRC;
                             else
@@ -224,7 +213,7 @@ begin
                             next_crc_v := crc8_update(crc_calc_s, rx_data_i);
                             crc_calc_s <= next_crc_v;
 
-                            -- Number of payload bytes = length - 1.
+                            -- Number of payload bytes = length - 1
                             if payload_index_s = length_s - 2 then
                                 state_s <= S_GET_CRC;
                             else
@@ -235,7 +224,7 @@ begin
                             crc_ok_v := rx_data_i = crc_calc_s;
                             cmd_ok_v := command_and_length_valid(command_s, length_s);
 
-                            -- The frame reached the CRC byte. Structurally it was complete.
+                            -- The frame reached the CRC byte
                             frame_valid_o <= '1';
                             cmd_type_o    <= command_s;
 
@@ -289,7 +278,7 @@ begin
                                         ack_required_o    <= '1';
 
                                     when others =>
-                                        -- Should not happen because cmd_ok_v already checked it.
+                                        -- Should not happen because cmd_ok_v already checked it
                                         error_code_o    <= C_ERR_INVALID_CMD;
                                         nack_required_o <= '1';
                                 end case;
