@@ -2,30 +2,6 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- ============================================================================
--- Generic I2C Slave Receiver
--- Source: NXP UM10204 Rev. 7.0
---         https://www.nxp.com/docs/en/user-guide/UM10204.pdf
---
--- Detects START/STOP conditions, matches 7-bit address, receives data bytes
--- and outputs them one at a time via rx_valid_o / rx_data_o handshake.
--- Drives ACK after each matched address and data byte.
---
--- Generic:
---   I2C_ADDRESS : 7-bit slave address, default 0x42
---
--- Output handshake (identical to uart_rx.vhd):
---   rx_valid_o pulses high for exactly 1 clock when a byte is ready.
---   rx_data_o holds the byte until the next valid pulse.
---
--- SDA open-drain:
---   sda_drive_o = '0' means this entity wants to pull SDA low.
---   Instantiator implements: sda_io <= '0' when sda_drive_o='0' else 'Z'
---
--- SCL and SDA must be synchronised to clk_i by a 2-FF synchroniser
--- in the instantiating entity before arriving here.
--- ============================================================================
-
 entity tc_i2c_rx is
     generic (
         I2C_ADDRESS : std_logic_vector(6 downto 0) := "1000010"  -- 0x42
@@ -166,12 +142,8 @@ begin
                                 end if;
                             end if;
 
-                        -- -----------------------------------------------------
                         -- Drive SDA low every cycle in this state (ACK).
-                        -- Hold bit_cnt at 0 throughout so S_DATA always
-                        -- starts with a clean counter.
                         -- Transition to S_DATA on SCL falling edge.
-                        -- -----------------------------------------------------
                         when S_ADDR_ACK =>
                             sda_drive_o <= '0';
                             bit_cnt_s   <= 0;
@@ -180,10 +152,7 @@ begin
                                 data_reg_s <= (others => '0');
                             end if;
 
-                        -- -----------------------------------------------------
                         -- Sample 8 bits MSB first into data_reg_s.
-                        -- Direct bit indexing avoids stale register content.
-                        -- -----------------------------------------------------
                         when S_DATA =>
                             if scl_rise_v = '1' then
                                 data_reg_s(7 - bit_cnt_s) <= sda_i;
@@ -195,11 +164,8 @@ begin
                                 end if;
                             end if;
 
-                        -- -----------------------------------------------------
-                        -- Drive SDA low (ACK). Hold bit_cnt at 0.
-                        -- Output completed byte on SCL falling edge.
-                        -- Return to S_DATA for next byte in transaction.
-                        -- -----------------------------------------------------
+                        -- Drive SDA low (ACK)
+                        -- Output completed byte on SCL falling edge
                         when S_DATA_ACK =>
                             sda_drive_o <= '0';
                             bit_cnt_s   <= 0;
@@ -210,7 +176,7 @@ begin
                                 data_reg_s <= (others => '0');
                             end if;
 
-                        -- Address mismatch — ignore all bits until STOP
+                        -- Address mismatch 
                         when S_IGNORE =>
                             null;
 

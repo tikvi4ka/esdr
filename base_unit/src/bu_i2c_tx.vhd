@@ -2,49 +2,6 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- ============================================================================
--- BU I2C Master Transmitter
--- Source: NXP UM10204 I2C-bus specification and user manual Rev. 7.0
---         https://www.nxp.com/docs/en/user-guide/UM10204.pdf
---
--- Implements a single-controller I2C transmitter supporting:
---   START condition       (NXP s3.1.3)
---   7-bit target address  (NXP s3.1.6)
---   ACK/NACK reading      (NXP s3.1.9)
---   Multi-byte data TX    (loops until frame_len_i bytes sent)
---   STOP condition        (NXP s3.1.3)
---
--- Two-FSM architecture (mirrors uart_tx.vhd):
---
---   Frame FSM  — sequences through the frame bytes
---   Bit FSM    — serialises one byte, generates SCL, reads ACK
---
---   Handshake between FSMs:
---     Frame FSM drives byte_req_s='1' + byte_data_s with the byte to send.
---     Bit FSM drives byte_ack_s='1' when the byte + ACK slot are complete.
---     byte_ack_ok_s='1' means target ACKed, '0' means NACK.
---
--- SCL generation:
---   clk_cnt_s counts 0..CLK_DIV-1 for each SCL half-period.
---   tick_s pulses at the end of each half-period.
---   The Bit FSM advances only on tick_s — never on raw clock edges.
---
--- START timing (NXP s3.1.3):
---   SDA falls while SCL is high, held for one half-period. Then SCL falls.
---
--- STOP timing (NXP s3.1.3):
---   SDA low, SCL rises, held for one half-period. Then SDA rises.
---
--- ACK slot (NXP s3.1.9):
---   After bit 7: release SDA ('1'), raise SCL, sample sda_i mid-high, lower SCL.
---   '0' = ACK, '1' = NACK.
---
--- Generic CLK_DIV: SCL half-period in system clocks.
---   Example: 50 MHz / 250 = 100 kHz Standard-mode I2C.
--- ============================================================================
-
--- Frame type package — defined before the entity so the port can use it.
--- Matches uart_tx.vhd frame_t convention (array 0 to 7).
 package i2c_pkg is
     type frame_t is array(0 to 7) of std_logic_vector(7 downto 0);
 end package i2c_pkg;
@@ -62,7 +19,7 @@ entity bu_i2c_tx is
         clk_i        : in  std_logic;
         rst_n_i      : in  std_logic;
 
-        -- I2C bus (open-drain — instantiator adds tristate buffer)
+        -- I2C bus
         sda_i        : in  std_logic;
         sda_o        : out std_logic;
         scl_o        : out std_logic;
@@ -85,10 +42,8 @@ end entity bu_i2c_tx;
 
 architecture rtl of bu_i2c_tx is
 
-    -- -------------------------------------------------------------------------
     -- Frame FSM
     -- Sequences through the address byte then all frame_data_i bytes.
-    -- -------------------------------------------------------------------------
     type frame_state_t is (
         F_IDLE,
         F_START,        -- generate START condition
@@ -101,11 +56,9 @@ architecture rtl of bu_i2c_tx is
         F_DONE          -- pulse done_o, return to idle
     );
 
-    -- -------------------------------------------------------------------------
     -- Bit FSM
     -- Serialises one byte over I2C with SCL generation.
     -- States cycle through each SCL half-period (one tick_s per state).
-    -- -------------------------------------------------------------------------
     type bit_state_t is (
         B_IDLE,
         B_START_HI,     -- SDA falls, SCL stays high  (START setup)
@@ -157,11 +110,9 @@ begin
     scl_o  <= scl_r;
     busy_o <= '0' when frame_state_s = F_IDLE else '1';
 
-    -- -------------------------------------------------------------------------
     -- SCL half-period counter
     -- tick_s pulses for exactly one clock at the end of each half-period.
     -- The Bit FSM only advances on tick_s.
-    -- -------------------------------------------------------------------------
     clk_cnt_p : process(clk_i)
     begin
         if rising_edge(clk_i) then
@@ -180,11 +131,9 @@ begin
         end if;
     end process clk_cnt_p;
 
-    -- -------------------------------------------------------------------------
     -- Frame FSM
     -- Sequences address byte then all frame_data_i bytes.
     -- Talks to Bit FSM via byte_req_s / byte_ack_s handshake.
-    -- -------------------------------------------------------------------------
     frame_fsm_p : process(clk_i)
     begin
         if rising_edge(clk_i) then
@@ -279,13 +228,11 @@ begin
         end if;
     end process frame_fsm_p;
 
-    -- -------------------------------------------------------------------------
     -- Bit FSM
     -- Serialises one byte (shift_reg_s) MSB first over SDA/SCL.
     -- Advances only on tick_s (one state per SCL half-period).
     -- Reads ACK from sda_i mid-SCL-high in B_ACK_HI.
     -- Also handles START and STOP conditions on do_start_s / do_stop_s.
-    -- -------------------------------------------------------------------------
     bit_fsm_p : process(clk_i)
     begin
         if rising_edge(clk_i) then
@@ -366,12 +313,6 @@ begin
                                 bit_state_s <= B_BIT_LO;
                             end if;
 
-                        -- -------------------------------------------------------
-                        -- ACK slot (NXP s3.1.9):
-                        -- B_ACK_LO: release SDA, SCL low
-                        -- B_ACK_HI: SCL high, sample sda_i mid-high
-                        -- B_ACK_DONE: SCL falls, signal Frame FSM
-                        -- -------------------------------------------------------
                         when B_ACK_LO =>
                             sda_r       <= '1';   -- release SDA for target
                             scl_r       <= '0';
@@ -392,12 +333,7 @@ begin
                             byte_ack_s <= '1';   -- tell Frame FSM byte is done
                             bit_state_s <= B_IDLE;
 
-                        -- -------------------------------------------------------
-                        -- STOP condition (NXP s3.1.3):
-                        -- B_STOP_LO:  SDA low, SCL low
-                        -- B_STOP_HI:  SCL rises, SDA still low
-                        -- B_STOP_SDA: SDA rises while SCL high — STOP
-                        -- -------------------------------------------------------
+                        -- STOP condition
                         when B_STOP_LO =>
                             sda_r       <= '0';
                             scl_r       <= '0';

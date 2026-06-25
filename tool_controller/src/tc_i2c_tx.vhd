@@ -3,31 +3,6 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.i2c_pkg.all;
 
--- ============================================================================
--- Generic I2C Slave Transmitter
--- Source: NXP UM10204 Rev. 7.0
---         https://www.nxp.com/docs/en/user-guide/UM10204.pdf
---
--- Waits for the BU (I2C master) to initiate a read transaction by sending
--- the TC address with R/W='1'. The TC then drives SDA with response bytes
--- while the BU generates SCL. After each byte the BU ACKs (requests another)
--- or NACKs (done).
---
--- This entity does NOT generate SCL — SCL is always owned by the BU master.
---
--- Input handshake:
---   Caller loads frame_data_i and frame_len_i before the BU initiates the
---   read transaction. The entity works through the frame bytes sequentially.
---   When all bytes are sent (or BU NACKs), done_o pulses for 1 clock.
---
--- SDA open-drain:
---   sda_drive_o = '0' means this entity wants to pull SDA low.
---   Instantiator implements: sda_io <= '0' when sda_drive_o='0' else 'Z'
---
--- Generic:
---   I2C_ADDRESS : 7-bit address to match in the read request from BU.
--- ============================================================================
-
 entity tc_i2c_tx is
     generic (
         I2C_ADDRESS : std_logic_vector(6 downto 0) := "1000010"  -- 0x42
@@ -36,7 +11,7 @@ entity tc_i2c_tx is
         clk_i        : in  std_logic;
         rst_n_i      : in  std_logic;
 
-        -- I2C bus (pre-synchronised, SCL driven by BU master)
+        -- I2C bus
         scl_i        : in  std_logic;
         sda_i        : in  std_logic;   -- read for address match and BU ACK
         sda_drive_o  : out std_logic;   -- '0' = pull SDA low
@@ -143,11 +118,9 @@ begin
                         when S_IDLE =>
                             null;
 
-                        -- -----------------------------------------------------
                         -- Receive address byte from BU.
                         -- Check address(7:1) = I2C_ADDRESS and bit 0 = R/W='1'
                         -- (BU is requesting a read from TC).
-                        -- -----------------------------------------------------
                         when S_ADDR =>
                             if scl_rise_v = '1' then
                                 addr_reg_s(7 - bit_cnt_s) <= sda_i;
@@ -165,10 +138,8 @@ begin
                                 end if;
                             end if;
 
-                        -- -----------------------------------------------------
                         -- ACK the address: drive SDA low, hold through SCL high,
-                        -- release on SCL falling edge then load first byte.
-                        -- -----------------------------------------------------
+                        -- release on SCL falling edge then load first byte
                         when S_ADDR_ACK =>
                             sda_drive_o <= '0';
                             bit_cnt_s   <= 0;
@@ -176,10 +147,8 @@ begin
                                 state_s <= S_LOAD;
                             end if;
 
-                        -- -----------------------------------------------------
                         -- Load next frame byte into shift register.
-                        -- If no more bytes, go to DONE.
-                        -- -----------------------------------------------------
+                        -- If no more bytes, go to DONE
                         when S_LOAD =>
                             if byte_idx_s < frame_len_i then
                                 shift_reg_s <= frame_data_i(byte_idx_s);
@@ -190,10 +159,8 @@ begin
                                 state_s <= S_DONE;
                             end if;
 
-                        -- -----------------------------------------------------
                         -- Drive SDA with current MSB while SCL is low.
-                        -- Wait for SCL to go low before changing SDA (NXP s3.1).
-                        -- -----------------------------------------------------
+                        -- Wait for SCL to go low before changing SDA
                         when S_BIT_LO =>
                             -- Drive MSB of shift register onto SDA
                             if shift_reg_s(7) = '0' then
@@ -205,10 +172,8 @@ begin
                                 state_s <= S_BIT_HI;
                             end if;
 
-                        -- -----------------------------------------------------
                         -- SCL is high — data valid on bus.
                         -- Advance to next bit on SCL falling edge.
-                        -- -----------------------------------------------------
                         when S_BIT_HI =>
                             -- Hold current SDA value while SCL is high
                             if shift_reg_s(7) = '0' then
@@ -229,21 +194,17 @@ begin
                                 end if;
                             end if;
 
-                        -- -----------------------------------------------------
-                        -- ACK slot — release SDA so BU can drive it.
-                        -- Wait for SCL to go high to sample BU ACK/NACK.
-                        -- -----------------------------------------------------
+                        -- ACK slot — release SDA so BU can drive it
+                        -- Wait for SCL to go high to sample BU ACK/NACK
                         when S_ACK_WAIT_LO =>
                             sda_drive_o <= '1';  -- release SDA
                             if scl_rise_v = '1' then
                                 state_s <= S_ACK_WAIT_HI;
                             end if;
 
-                        -- -----------------------------------------------------
-                        -- SCL high during ACK slot — sample sda_i.
-                        -- BU drives SDA='0' for ACK (more bytes wanted).
-                        -- BU drives SDA='1' for NACK (done, stop sending).
-                        -- -----------------------------------------------------
+                        -- SCL high during ACK slot, sample sda_i.
+                        -- BU drives SDA='0' for ACK (more bytes wanted)
+                        -- BU drives SDA='1' for NACK (done, stop sending)
                         when S_ACK_WAIT_HI =>
                             sda_drive_o <= '1';  -- keep released
                             if scl_fall_v = '1' then
