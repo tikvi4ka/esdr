@@ -2,15 +2,8 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- ============================================================================
--- Base Unit Input Frontend
---
--- This wrapper connects:
---   UART RX  ->  BU Input Decoder
---
--- Use this as your top-level source for the input side if the team wants one
--- module with the actual serial input pin.
--- ============================================================================
+-- This wrapper connects: UART RX  ->  BU Input Decoder
+
 
 entity bu_input_frontend is
     generic (
