@@ -12,13 +12,12 @@ use work.i2c_pkg.all;
 --
 -- Instruction word format (from eeprom_architecture.md):
 --   [15:8] opcode  — TC command byte (matches TC command set)
---   [7:4]  param1  — first payload nibble  (4-bit, 0-15)
---   [3:0]  param2  — second payload nibble (4-bit, 0-15)
+--   [7:4]  param1  — first payload  (4-bit, 0-15)
+--   [3:0]  param2  — second payload (4-bit, 0-15)
 --
 -- Frame format output (fed directly into bu_i2c_tx):
 --   [SOF 0xAA] [LENGTH] [CMD] [PAYLOAD...] [CRC-8]
 --   CRC-8: polynomial 0x07, init 0x00, computed over LENGTH+CMD+PAYLOAD
---   Matches tc_frame_decoder CRC convention exactly.
 --
 -- Command encoding (how 4-bit params map to TC payload bytes):
 --

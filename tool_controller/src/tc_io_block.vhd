@@ -77,7 +77,6 @@ architecture structural of tc_io_block is
 
 begin
     -- TODO: implement io_block structural body
-    -- Hints:
     -- 1. Register update process:
     --    on reg_dig_wr_i: reg_dig_out_s <= reg_dig_out_i
     --    on reg_m0_wr_i:  reg_m0_speed_s <= reg_m0_speed_i
