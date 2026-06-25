@@ -1,0 +1,1 @@
+-- make generic i2c singular receiver

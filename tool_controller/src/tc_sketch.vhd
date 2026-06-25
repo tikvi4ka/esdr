@@ -1,6 +1,6 @@
 library ieee;
-  use ieee.std_logic_1164.all;
-  use ieee.numeric_std.all;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 type dig_in_array is array (0 to 8) of std_logic_vector(7 downto 0);
 type dig_out_array is array (0 to 8) of std_logic_vector(7 downto 0);
@@ -11,7 +11,7 @@ entity tc_sketch is
     clk        : in  std_logic;
     rst_n      : in  std_logic;
 
-    -- SPI definition
+    -- I2C definition
     i2c_sda   : in  std_logic;
     i2c_scl   : in  std_logic;
 
