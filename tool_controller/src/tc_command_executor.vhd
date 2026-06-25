@@ -67,7 +67,6 @@ end entity tc_cmd_executor;
 architecture rtl of tc_cmd_executor is
 begin
     -- TODO: implement command dispatch logic
-    -- Hints:
     -- 1. On cmd_estop_i: set estop_o <= '1', zero all outputs immediately
     -- 2. On cmd_reset_i: clear estop_o, clear all registers
     -- 3. On cmd_motor_set_speed_i: payload1=motor_id (0/1), payload2=speed

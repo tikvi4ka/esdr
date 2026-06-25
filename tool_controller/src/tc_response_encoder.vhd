@@ -53,7 +53,6 @@ end entity tc_response_encoder;
 architecture rtl of tc_response_encoder is
 begin
     -- TODO: implement response encoder
-    -- Hints:
     -- 1. On trigger: build frame array based on ack/nack/data type
     --    ACK:  [0xAA][0x01][0x81][CRC]
     --    NACK: [0xAA][0x02][0x82][error_code][CRC]
