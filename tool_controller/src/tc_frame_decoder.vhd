@@ -25,6 +25,8 @@ use ieee.numeric_std.all;
 --   0x51  ESTOP             no payload                    length = 0x01
 --   0x52  RESET             no payload                    length = 0x01
 
+-- TODO: take byte stream from i2c rx and decode into frames, send to command exec
+
 entity tc_frame_decoder is
     port (
         clk_i   : in  std_logic;
