@@ -42,3 +42,24 @@ gtkwave sim_output/wave.vcd
 ```
 
 In GTKWave add the signals `a`, `b`, `y` to the waveform view. The output `y` should be `1` when both `a` and `b` are `1`.
+
+## BU/TC I2C link test
+
+`tb_bu_tc_i2c_link` connects the Base Unit controller transmitter and receiver
+to the matching Tool Controller targets through open-drain SDA buses. It checks
+both a four-byte BU-to-TC write and a two-byte TC-to-BU read.
+
+Run it from the project root:
+
+```bash
+mkdir -p sim_output
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 base_unit/tb/tb_bu_tc_i2c_link.vhd
+ghdl -e --std=08 tb_bu_tc_i2c_link
+ghdl -r --std=08 tb_bu_tc_i2c_link --vcd=sim_output/bu_tc_i2c_link.vcd
+```
+
+The simulation ends with `PASS: BU <-> TC I2C link works in both directions`.
