@@ -3,6 +3,8 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.i2c_pkg.all;
 
+-- Tool Controller I2C target transmitter:
+-- Sends frame_data_i when the Base Unit addresses I2C_ADDRESS with R/W='1'
 entity tc_i2c_tx is
     generic (
         I2C_ADDRESS : std_logic_vector(6 downto 0) := "1000010"  -- 0x42
@@ -11,226 +13,179 @@ entity tc_i2c_tx is
         clk_i        : in  std_logic;
         rst_n_i      : in  std_logic;
 
-        -- I2C bus
         scl_i        : in  std_logic;
-        sda_i        : in  std_logic;   -- read for address match and BU ACK
-        sda_drive_o  : out std_logic;   -- '0' = pull SDA low
+        sda_i        : in  std_logic;
+        sda_drive_o  : out std_logic;  -- '0' pulls SDA low; '1' releases it
 
-        -- Frame to transmit when BU requests a read
         frame_data_i : in  frame_t;
         frame_len_i  : in  integer range 0 to 8;
 
-        -- Status
         busy_o       : out std_logic;
-        done_o       : out std_logic;  -- pulses 1 clock when transaction ends
-        ack_error_o  : out std_logic   -- pulses if BU NACKs unexpectedly early
+        done_o       : out std_logic;
+        ack_error_o  : out std_logic
     );
 end entity tc_i2c_tx;
 
 architecture rtl of tc_i2c_tx is
-
     type state_t is (
         S_IDLE,
-        S_ADDR,         -- receive address byte from BU
-        S_ADDR_ACK,     -- ACK if address matches with R/W='1'
-        S_LOAD,         -- latch next frame byte into shift register
-        S_BIT_LO,       -- drive SDA, wait for SCL low
-        S_BIT_HI,       -- SCL high — data valid, advance bit
-        S_ACK_WAIT_LO,  -- release SDA, wait for SCL to go low (BU ACK slot)
-        S_ACK_WAIT_HI,  -- wait for SCL high, sample BU ACK/NACK
-        S_DONE,
-        S_IGNORE        -- address mismatch or R/W wrong
+        S_ADDR_BITS,
+        S_ADDR_ACK_WAIT_LOW,
+        S_ADDR_ACK_LOW,
+        S_ADDR_ACK_HIGH,
+        S_DATA_BITS,
+        S_MASTER_ACK_WAIT_HIGH,
+        S_MASTER_ACK_HIGH,
+        S_WAIT_STOP,
+        S_IGNORE
     );
 
-    signal state_s    : state_t := S_IDLE;
-    signal scl_prev_s : std_logic := '1';
-    signal sda_prev_s : std_logic := '1';
-    signal bit_cnt_s  : integer range 0 to 7 := 0;
-    signal byte_idx_s : integer range 0 to 8 := 0;
-    signal shift_reg_s : std_logic_vector(7 downto 0) := (others => '0');
-    signal addr_reg_s : std_logic_vector(7 downto 0) := (others => '0');
-
+    signal state_s       : state_t := S_IDLE;
+    signal scl_prev_s    : std_logic := '1';
+    signal sda_prev_s    : std_logic := '1';
+    signal bit_count_s   : integer range 0 to 7 := 0;
+    signal byte_index_s  : integer range 0 to 7 := 0;
+    signal addr_reg_s    : std_logic_vector(7 downto 0) := (others => '0');
+    signal shift_reg_s   : std_logic_vector(7 downto 0) := (others => '0');
+    signal master_ack_s  : std_logic := '1';
+    signal frame_data_s  : frame_t := (others => (others => '0'));
+    signal frame_len_s   : integer range 0 to 8 := 0;
 begin
-
     busy_o <= '0' when state_s = S_IDLE else '1';
 
-    i2c_tx_p : process(clk_i)
-        variable scl_rise_v  : std_logic;
-        variable scl_fall_v  : std_logic;
-        variable start_det_v : std_logic;
-        variable stop_det_v  : std_logic;
+    line_drive_p : process(state_s, shift_reg_s)
+    begin
+        sda_drive_o <= '1';
+        case state_s is
+            when S_ADDR_ACK_LOW | S_ADDR_ACK_HIGH =>
+                sda_drive_o <= '0';
+            when S_DATA_BITS =>
+                if shift_reg_s(7) = '0' then
+                    sda_drive_o <= '0';
+                end if;
+            when others =>
+                null;
+        end case;
+    end process line_drive_p;
+
+    tx_p : process(clk_i)
+        variable scl_rise_v  : boolean;
+        variable scl_fall_v  : boolean;
+        variable start_det_v : boolean;
+        variable stop_det_v  : boolean;
     begin
         if rising_edge(clk_i) then
-
-            if scl_prev_s = '0' and scl_i = '1' then
-                scl_rise_v := '1';
-            else
-                scl_rise_v := '0';
-            end if;
-
-            if scl_prev_s = '1' and scl_i = '0' then
-                scl_fall_v := '1';
-            else
-                scl_fall_v := '0';
-            end if;
-
-            if sda_prev_s = '1' and sda_i = '0' and scl_i = '1' then
-                start_det_v := '1';
-            else
-                start_det_v := '0';
-            end if;
-
-            if sda_prev_s = '0' and sda_i = '1' and scl_i = '1' then
-                stop_det_v := '1';
-            else
-                stop_det_v := '0';
-            end if;
+            scl_rise_v  := scl_prev_s = '0' and scl_i = '1';
+            scl_fall_v  := scl_prev_s = '1' and scl_i = '0';
+            start_det_v := sda_prev_s = '1' and sda_i = '0' and scl_i = '1';
+            stop_det_v  := sda_prev_s = '0' and sda_i = '1' and scl_i = '1';
 
             scl_prev_s <= scl_i;
             sda_prev_s <= sda_i;
-
-            -- Default outputs
-            sda_drive_o <= '1';  -- release SDA
             done_o      <= '0';
             ack_error_o <= '0';
 
             if rst_n_i = '0' then
-                state_s    <= S_IDLE;
-                bit_cnt_s  <= 0;
-                byte_idx_s <= 0;
-                shift_reg_s <= (others => '0');
-                addr_reg_s  <= (others => '0');
-
-            else
-                -- START overrides any state (repeated START)
-                if start_det_v = '1' then
-                    state_s    <= S_ADDR;
-                    bit_cnt_s  <= 0;
-                    byte_idx_s <= 0;
-                    addr_reg_s <= (others => '0');
-
-                elsif stop_det_v = '1' then
-                    state_s <= S_IDLE;
-
-                else
-                    case state_s is
-
-                        when S_IDLE =>
-                            null;
-
-                        -- Receive address byte from BU.
-                        -- Check address(7:1) = I2C_ADDRESS and bit 0 = R/W='1'
-                        -- (BU is requesting a read from TC).
-                        when S_ADDR =>
-                            if scl_rise_v = '1' then
-                                addr_reg_s(7 - bit_cnt_s) <= sda_i;
-                                if bit_cnt_s = 7 then
-                                    bit_cnt_s <= 0;
-                                    -- Check address and R/W='1' (read request)
-                                    if addr_reg_s(7 downto 1) = I2C_ADDRESS
-                                       and sda_i = '1' then
-                                        state_s <= S_ADDR_ACK;
-                                    else
-                                        state_s <= S_IGNORE;
-                                    end if;
-                                else
-                                    bit_cnt_s <= bit_cnt_s + 1;
-                                end if;
-                            end if;
-
-                        -- ACK the address: drive SDA low, hold through SCL high,
-                        -- release on SCL falling edge then load first byte
-                        when S_ADDR_ACK =>
-                            sda_drive_o <= '0';
-                            bit_cnt_s   <= 0;
-                            if scl_fall_v = '1' then
-                                state_s <= S_LOAD;
-                            end if;
-
-                        -- Load next frame byte into shift register.
-                        -- If no more bytes, go to DONE
-                        when S_LOAD =>
-                            if byte_idx_s < frame_len_i then
-                                shift_reg_s <= frame_data_i(byte_idx_s);
-                                byte_idx_s  <= byte_idx_s + 1;
-                                bit_cnt_s   <= 0;
-                                state_s     <= S_BIT_LO;
-                            else
-                                state_s <= S_DONE;
-                            end if;
-
-                        -- Drive SDA with current MSB while SCL is low.
-                        -- Wait for SCL to go low before changing SDA
-                        when S_BIT_LO =>
-                            -- Drive MSB of shift register onto SDA
-                            if shift_reg_s(7) = '0' then
-                                sda_drive_o <= '0';  -- pull low
-                            else
-                                sda_drive_o <= '1';  -- release high
-                            end if;
-                            if scl_rise_v = '1' then
-                                state_s <= S_BIT_HI;
-                            end if;
-
-                        -- SCL is high — data valid on bus.
-                        -- Advance to next bit on SCL falling edge.
-                        when S_BIT_HI =>
-                            -- Hold current SDA value while SCL is high
-                            if shift_reg_s(7) = '0' then
-                                sda_drive_o <= '0';
-                            else
-                                sda_drive_o <= '1';
-                            end if;
-                            if scl_fall_v = '1' then
-                                if bit_cnt_s = 7 then
-                                    -- All 8 bits sent — wait for BU ACK slot
-                                    bit_cnt_s <= 0;
-                                    state_s   <= S_ACK_WAIT_LO;
-                                else
-                                    -- Shift next bit and continue
-                                    bit_cnt_s   <= bit_cnt_s + 1;
-                                    shift_reg_s <= shift_reg_s(6 downto 0) & '0';
-                                    state_s     <= S_BIT_LO;
-                                end if;
-                            end if;
-
-                        -- ACK slot — release SDA so BU can drive it
-                        -- Wait for SCL to go high to sample BU ACK/NACK
-                        when S_ACK_WAIT_LO =>
-                            sda_drive_o <= '1';  -- release SDA
-                            if scl_rise_v = '1' then
-                                state_s <= S_ACK_WAIT_HI;
-                            end if;
-
-                        -- SCL high during ACK slot, sample sda_i.
-                        -- BU drives SDA='0' for ACK (more bytes wanted)
-                        -- BU drives SDA='1' for NACK (done, stop sending)
-                        when S_ACK_WAIT_HI =>
-                            sda_drive_o <= '1';  -- keep released
-                            if scl_fall_v = '1' then
-                                if sda_i = '0' then
-                                    -- ACK: BU wants another byte
-                                    state_s <= S_LOAD;
-                                else
-                                    -- NACK: BU is done reading
-                                    state_s <= S_DONE;
-                                end if;
-                            end if;
-
-                        when S_DONE =>
-                            done_o  <= '1';
-                            state_s <= S_IDLE;
-
-                        when S_IGNORE =>
-                            null;  -- wait for STOP
-
-                        when others =>
-                            state_s <= S_IDLE;
-
-                    end case;
+                state_s      <= S_IDLE;
+                scl_prev_s   <= '1';
+                sda_prev_s   <= '1';
+                bit_count_s  <= 0;
+                byte_index_s <= 0;
+                addr_reg_s   <= (others => '0');
+                shift_reg_s  <= (others => '0');
+                master_ack_s <= '1';
+                frame_data_s <= (others => (others => '0'));
+                frame_len_s  <= 0;
+            elsif start_det_v then
+                state_s      <= S_ADDR_BITS;
+                bit_count_s  <= 0;
+                byte_index_s <= 0;
+                addr_reg_s   <= (others => '0');
+                frame_data_s <= frame_data_i;
+                frame_len_s  <= frame_len_i;
+            elsif stop_det_v then
+                if state_s = S_WAIT_STOP then
+                    done_o <= '1';
                 end if;
+                state_s <= S_IDLE;
+            else
+                case state_s is
+                    when S_IDLE =>
+                        null;
+
+                    when S_ADDR_BITS =>
+                        if scl_rise_v then
+                            addr_reg_s(7 - bit_count_s) <= sda_i;
+                            if bit_count_s = 7 then
+                                bit_count_s <= 0;
+                                if addr_reg_s(7 downto 1) = I2C_ADDRESS and
+                                   sda_i = '1' and frame_len_s > 0 then
+                                    state_s <= S_ADDR_ACK_WAIT_LOW;
+                                else
+                                    state_s <= S_IGNORE;
+                                end if;
+                            else
+                                bit_count_s <= bit_count_s + 1;
+                            end if;
+                        end if;
+
+                    when S_ADDR_ACK_WAIT_LOW =>
+                        if scl_fall_v then
+                            state_s <= S_ADDR_ACK_LOW;
+                        end if;
+
+                    when S_ADDR_ACK_LOW =>
+                        if scl_rise_v then
+                            state_s <= S_ADDR_ACK_HIGH;
+                        end if;
+
+                    when S_ADDR_ACK_HIGH =>
+                        if scl_fall_v then
+                            shift_reg_s  <= frame_data_s(0);
+                            byte_index_s <= 0;
+                            bit_count_s  <= 0;
+                            state_s      <= S_DATA_BITS;
+                        end if;
+
+                    when S_DATA_BITS =>
+                        -- Shift only after the controller has sampled the bit.
+                        if scl_fall_v then
+                            if bit_count_s = 7 then
+                                bit_count_s <= 0;
+                                state_s     <= S_MASTER_ACK_WAIT_HIGH;
+                            else
+                                shift_reg_s <= shift_reg_s(6 downto 0) & '0';
+                                bit_count_s <= bit_count_s + 1;
+                            end if;
+                        end if;
+
+                    when S_MASTER_ACK_WAIT_HIGH =>
+                        if scl_rise_v then
+                            master_ack_s <= sda_i;
+                            state_s      <= S_MASTER_ACK_HIGH;
+                        end if;
+
+                    when S_MASTER_ACK_HIGH =>
+                        if scl_fall_v then
+                            if master_ack_s = '0' and
+                               byte_index_s + 1 < frame_len_s then
+                                byte_index_s <= byte_index_s + 1;
+                                shift_reg_s  <= frame_data_s(byte_index_s + 1);
+                                bit_count_s  <= 0;
+                                state_s      <= S_DATA_BITS;
+                            else
+                                if master_ack_s = '0' or
+                                   byte_index_s + 1 < frame_len_s then
+                                    ack_error_o <= '1';
+                                end if;
+                                state_s <= S_WAIT_STOP;
+                            end if;
+                        end if;
+
+                    when S_WAIT_STOP | S_IGNORE =>
+                        null;
+                end case;
             end if;
         end if;
-    end process i2c_tx_p;
-
+    end process tx_p;
 end architecture rtl;

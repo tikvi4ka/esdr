@@ -3,7 +3,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 package i2c_pkg is
-    type frame_t is array(0 to 7) of std_logic_vector(7 downto 0);
+    type frame_t is array (0 to 7) of std_logic_vector(7 downto 0);
 end package i2c_pkg;
 
 library ieee;
@@ -11,28 +11,29 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.i2c_pkg.all;
 
+-- Base Unit I2C controller transmitter:
+-- sda_o: '0' pulls SDA low and '1' releases it
+-- The containing top level must combine it with the target drive signal and a
+-- pull-up. SCL is generated directly by this controller.
+
 entity bu_i2c_tx is
     generic (
-        CLK_DIV : positive := 250   -- SCL half-period in system clock cycles
+        CLK_DIV : positive := 250  -- system clocks per SCL half-period
     );
     port (
         clk_i        : in  std_logic;
         rst_n_i      : in  std_logic;
 
-        -- I2C bus
         sda_i        : in  std_logic;
         sda_o        : out std_logic;
         scl_o        : out std_logic;
 
-        -- Target address and direction
         address_i    : in  std_logic_vector(6 downto 0);
-        rw_i         : in  std_logic;   -- '0'=write, '1'=read
+        rw_i         : in  std_logic;  -- normally '0'; reads use bu_i2c_rx
 
-        -- Frame to transmit
         frame_data_i : in  frame_t;
         frame_len_i  : in  integer range 0 to 8;
 
-        -- Control / status
         start_i      : in  std_logic;
         busy_o       : out std_logic;
         done_o       : out std_logic;
@@ -41,326 +42,167 @@ entity bu_i2c_tx is
 end entity bu_i2c_tx;
 
 architecture rtl of bu_i2c_tx is
-
-    -- Frame FSM
-    -- Sequences through the address byte then all frame_data_i bytes.
-    type frame_state_t is (
-        F_IDLE,
-        F_START,        -- generate START condition
-        F_ADDR,         -- send address + R/W byte
-        F_LOAD,         -- latch next data byte into byte_data_s
-        F_SEND,         -- hand byte to Bit FSM, wait for byte_ack_s
-        F_WAIT_ACK,     -- wait for byte_ack_s to fall (bit FSM settling)
-        F_NEXT,         -- advance frame byte index
-        F_STOP,         -- generate STOP condition
-        F_DONE          -- pulse done_o, return to idle
+    type state_t is (
+        S_IDLE,
+        S_START_HIGH,
+        S_START_LOW,
+        S_BIT_LOW,
+        S_BIT_HIGH,
+        S_ACK_LOW,
+        S_ACK_HIGH,
+        S_STOP_LOW,
+        S_STOP_HIGH,
+        S_STOP_RELEASE,
+        S_DONE
     );
 
-    -- Bit FSM
-    -- Serialises one byte over I2C with SCL generation.
-    -- States cycle through each SCL half-period (one tick_s per state).
-    type bit_state_t is (
-        B_IDLE,
-        B_START_HI,     -- SDA falls, SCL stays high  (START setup)
-        B_START_LO,     -- SCL falls                  (START hold, ready for bit 0)
-        B_BIT_LO,       -- drive SDA, SCL low
-        B_BIT_HI,       -- SCL high, data valid
-        B_ACK_LO,       -- release SDA, SCL low       (ACK slot setup)
-        B_ACK_HI,       -- SCL high, sample sda_i     (ACK slot)
-        B_ACK_DONE,     -- SCL low after ACK
-        B_STOP_LO,      -- SDA=0, SCL low             (STOP setup)
-        B_STOP_HI,      -- SDA=0, SCL rises           (STOP condition part 1)
-        B_STOP_SDA,     -- SDA rises while SCL high   (STOP condition complete)
-        B_DONE
-    );
+    signal state_s        : state_t := S_IDLE;
+    signal clk_count_s    : integer range 0 to CLK_DIV - 1 := 0;
+    signal bit_count_s    : integer range 0 to 7 := 0;
+    signal byte_index_s   : integer range 0 to 7 := 0;
+    signal sending_addr_s : std_logic := '1';
+    signal shift_reg_s    : std_logic_vector(7 downto 0) := (others => '0');
 
-    signal frame_state_s : frame_state_t := F_IDLE;
-    signal bit_state_s   : bit_state_t   := B_IDLE;
-
-    -- SCL half-period counter and tick
-    signal clk_cnt_s     : integer range 0 to CLK_DIV - 1 := 0;
-    signal tick_s        : std_logic := '0';
-
-    -- Bit counter for the 8 data bits
-    signal bit_cnt_s     : integer range 0 to 7 := 0;
-
-    -- Shift register for the byte being transmitted
-    signal shift_reg_s   : std_logic_vector(7 downto 0) := (others => '0');
-
-    -- Frame byte index
-    signal byte_idx_s    : integer range 0 to 8 := 0;
-
-    -- FSM handshake signals
-    signal byte_req_s    : std_logic := '0';   -- Frame FSM: want Bit FSM to send
-    signal byte_data_s   : std_logic_vector(7 downto 0) := (others => '0');
-    signal byte_ack_s    : std_logic := '0';   -- Bit FSM: byte+ACK complete
-    signal byte_ack_ok_s : std_logic := '0';   -- Bit FSM: '1'=ACK, '0'=NACK
-    signal do_start_s    : std_logic := '0';   -- Frame FSM: trigger START
-    signal do_stop_s     : std_logic := '0';   -- Frame FSM: trigger STOP
-    signal start_done_s  : std_logic := '0';   -- Bit FSM: START complete
-    signal stop_done_s   : std_logic := '0';   -- Bit FSM: STOP complete
-
-    -- SDA and SCL internal registers
-    signal sda_r         : std_logic := '1';
-    signal scl_r         : std_logic := '1';
-
+    -- Transaction inputs are latched when start_i is accepted.
+    signal frame_data_s   : frame_t := (others => (others => '0'));
+    signal frame_len_s    : integer range 0 to 8 := 0;
 begin
+    busy_o <= '0' when state_s = S_IDLE else '1';
 
-    sda_o  <= sda_r;
-    scl_o  <= scl_r;
-    busy_o <= '0' when frame_state_s = F_IDLE else '1';
+    -- I2C line values for each half-cycle state.
+    line_drive_p : process(state_s, shift_reg_s)
+    begin
+        sda_o <= '1';
+        scl_o <= '1';
 
-    -- SCL half-period counter
-    -- tick_s pulses for exactly one clock at the end of each half-period.
-    -- The Bit FSM only advances on tick_s.
-    clk_cnt_p : process(clk_i)
+        case state_s is
+            when S_START_HIGH =>
+                sda_o <= '0';
+                scl_o <= '1';
+            when S_START_LOW =>
+                sda_o <= '0';
+                scl_o <= '0';
+            when S_BIT_LOW =>
+                sda_o <= shift_reg_s(7);
+                scl_o <= '0';
+            when S_BIT_HIGH =>
+                sda_o <= shift_reg_s(7);
+                scl_o <= '1';
+            when S_ACK_LOW =>
+                sda_o <= '1';
+                scl_o <= '0';
+            when S_ACK_HIGH =>
+                sda_o <= '1';
+                scl_o <= '1';
+            when S_STOP_LOW =>
+                sda_o <= '0';
+                scl_o <= '0';
+            when S_STOP_HIGH =>
+                sda_o <= '0';
+                scl_o <= '1';
+            when others =>
+                null;
+        end case;
+    end process line_drive_p;
+
+    tx_p : process(clk_i)
     begin
         if rising_edge(clk_i) then
+            done_o      <= '0';
+            ack_error_o <= '0';
+
             if rst_n_i = '0' then
-                clk_cnt_s <= 0;
-                tick_s    <= '0';
+                state_s        <= S_IDLE;
+                clk_count_s    <= 0;
+                bit_count_s    <= 0;
+                byte_index_s   <= 0;
+                sending_addr_s <= '1';
+                shift_reg_s    <= (others => '0');
+                frame_data_s   <= (others => (others => '0'));
+                frame_len_s    <= 0;
             else
-                if clk_cnt_s = CLK_DIV - 1 then
-                    clk_cnt_s <= 0;
-                    tick_s    <= '1';
-                else
-                    clk_cnt_s <= clk_cnt_s + 1;
-                    tick_s    <= '0';
-                end if;
-            end if;
-        end if;
-    end process clk_cnt_p;
-
-    -- Frame FSM
-    -- Sequences address byte then all frame_data_i bytes.
-    -- Talks to Bit FSM via byte_req_s / byte_ack_s handshake.
-    frame_fsm_p : process(clk_i)
-    begin
-        if rising_edge(clk_i) then
-            if rst_n_i = '0' then
-                frame_state_s <= F_IDLE;
-                byte_idx_s    <= 0;
-                byte_req_s    <= '0';
-                do_start_s    <= '0';
-                do_stop_s     <= '0';
-                done_o        <= '0';
-                ack_error_o   <= '0';
-                byte_data_s   <= (others => '0');
-            else
-                done_o      <= '0';
-                ack_error_o <= '0';
-
-                case frame_state_s is
-
-                    when F_IDLE =>
-                        byte_idx_s <= 0;
-                        byte_req_s <= '0';
+                case state_s is
+                    when S_IDLE =>
+                        clk_count_s <= 0;
                         if start_i = '1' then
-                            frame_state_s <= F_START;
+                            frame_data_s   <= frame_data_i;
+                            frame_len_s    <= frame_len_i;
+                            shift_reg_s    <= address_i & rw_i;
+                            bit_count_s    <= 0;
+                            byte_index_s   <= 0;
+                            sending_addr_s <= '1';
+                            state_s        <= S_START_HIGH;
                         end if;
 
-                    -- Trigger START condition in Bit FSM
-                    when F_START =>
-                        do_start_s <= '1';
-                        if start_done_s = '1' then
-                            do_start_s    <= '0';
-                            frame_state_s <= F_ADDR;
-                        end if;
-
-                    -- Send address byte: address_i & rw_i
-                    when F_ADDR =>
-                        byte_data_s   <= address_i & rw_i;
-                        byte_req_s    <= '1';
-                        frame_state_s <= F_SEND;
-
-                    -- Load next data byte from frame array
-                    when F_LOAD =>
-                        if byte_idx_s < frame_len_i then
-                            byte_data_s   <= frame_data_i(byte_idx_s);
-                            byte_req_s    <= '1';
-                            frame_state_s <= F_SEND;
-                        else
-                            -- All bytes sent — generate STOP
-                            frame_state_s <= F_STOP;
-                        end if;
-
-                    -- Wait for Bit FSM to complete the byte + ACK
-                    when F_SEND =>
-                        if byte_ack_s = '1' then
-                            byte_req_s    <= '0';
-                            if byte_ack_ok_s = '0' then
-                                -- NACK received — abort with STOP
-                                ack_error_o   <= '1';
-                                frame_state_s <= F_STOP;
-                            else
-                                frame_state_s <= F_WAIT_ACK;
-                            end if;
-                        end if;
-
-                    -- Wait for byte_ack_s to fall before moving on
-                    when F_WAIT_ACK =>
-                        if byte_ack_s = '0' then
-                            frame_state_s <= F_NEXT;
-                        end if;
-
-                    -- Advance byte index and load next byte
-                    when F_NEXT =>
-                        byte_idx_s    <= byte_idx_s + 1;
-                        frame_state_s <= F_LOAD;
-
-                    -- Trigger STOP condition in Bit FSM
-                    when F_STOP =>
-                        do_stop_s <= '1';
-                        if stop_done_s = '1' then
-                            do_stop_s     <= '0';
-                            frame_state_s <= F_DONE;
-                        end if;
-
-                    when F_DONE =>
-                        done_o        <= '1';
-                        frame_state_s <= F_IDLE;
+                    when S_DONE =>
+                        done_o   <= '1';
+                        state_s  <= S_IDLE;
 
                     when others =>
-                        frame_state_s <= F_IDLE;
+                        if clk_count_s = CLK_DIV - 1 then
+                            clk_count_s <= 0;
 
+                            case state_s is
+                                when S_START_HIGH =>
+                                    state_s <= S_START_LOW;
+
+                                when S_START_LOW =>
+                                    state_s <= S_BIT_LOW;
+
+                                when S_BIT_LOW =>
+                                    state_s <= S_BIT_HIGH;
+
+                                when S_BIT_HIGH =>
+                                    if bit_count_s = 7 then
+                                        bit_count_s <= 0;
+                                        state_s     <= S_ACK_LOW;
+                                    else
+                                        shift_reg_s <= shift_reg_s(6 downto 0) & '0';
+                                        bit_count_s <= bit_count_s + 1;
+                                        state_s     <= S_BIT_LOW;
+                                    end if;
+
+                                when S_ACK_LOW =>
+                                    state_s <= S_ACK_HIGH;
+
+                                when S_ACK_HIGH =>
+                                    if sda_i /= '0' then
+                                        ack_error_o <= '1';
+                                        state_s     <= S_STOP_LOW;
+                                    elsif sending_addr_s = '1' then
+                                        if frame_len_s = 0 then
+                                            state_s <= S_STOP_LOW;
+                                        else
+                                            shift_reg_s    <= frame_data_s(0);
+                                            byte_index_s   <= 0;
+                                            sending_addr_s <= '0';
+                                            state_s        <= S_BIT_LOW;
+                                        end if;
+                                    elsif byte_index_s + 1 >= frame_len_s then
+                                        state_s <= S_STOP_LOW;
+                                    else
+                                        byte_index_s <= byte_index_s + 1;
+                                        shift_reg_s  <= frame_data_s(byte_index_s + 1);
+                                        state_s      <= S_BIT_LOW;
+                                    end if;
+
+                                when S_STOP_LOW =>
+                                    state_s <= S_STOP_HIGH;
+
+                                when S_STOP_HIGH =>
+                                    state_s <= S_STOP_RELEASE;
+
+                                when S_STOP_RELEASE =>
+                                    state_s <= S_DONE;
+
+                                when others =>
+                                    state_s <= S_IDLE;
+                            end case;
+                        else
+                            clk_count_s <= clk_count_s + 1;
+                        end if;
                 end case;
             end if;
         end if;
-    end process frame_fsm_p;
-
-    -- Bit FSM
-    -- Serialises one byte (shift_reg_s) MSB first over SDA/SCL.
-    -- Advances only on tick_s (one state per SCL half-period).
-    -- Reads ACK from sda_i mid-SCL-high in B_ACK_HI.
-    -- Also handles START and STOP conditions on do_start_s / do_stop_s.
-    bit_fsm_p : process(clk_i)
-    begin
-        if rising_edge(clk_i) then
-            if rst_n_i = '0' then
-                bit_state_s  <= B_IDLE;
-                bit_cnt_s    <= 0;
-                shift_reg_s  <= (others => '0');
-                sda_r        <= '1';
-                scl_r        <= '1';
-                byte_ack_s   <= '0';
-                byte_ack_ok_s <= '0';
-                start_done_s <= '0';
-                stop_done_s  <= '0';
-            else
-                -- Default: clear single-cycle pulse outputs
-                byte_ack_s   <= '0';
-                start_done_s <= '0';
-                stop_done_s  <= '0';
-
-                if tick_s = '1' then
-                    case bit_state_s is
-
-                        when B_IDLE =>
-                            sda_r <= '1';
-                            scl_r <= '1';
-                            if do_start_s = '1' then
-                                -- Bus free — begin START condition
-                                bit_state_s <= B_START_HI;
-                            elsif do_stop_s = '1' then
-                                -- STOP requested by Frame FSM
-                                sda_r       <= '0';
-                                scl_r       <= '0';
-                                bit_state_s <= B_STOP_LO;
-                            elsif byte_req_s = '1' then
-                                -- Byte to send — load shift register
-                                shift_reg_s <= byte_data_s;
-                                bit_cnt_s   <= 0;
-                                bit_state_s <= B_BIT_LO;
-                            end if;
-
-                        -- -------------------------------------------------------
-                        -- START condition (NXP s3.1.3):
-                        -- SCL already high. SDA falls in B_START_HI.
-                        -- SCL falls in B_START_LO.
-                        -- -------------------------------------------------------
-                        when B_START_HI =>
-                            sda_r       <= '0';   -- SDA falls while SCL high
-                            scl_r       <= '1';
-                            bit_state_s <= B_START_LO;
-
-                        when B_START_LO =>
-                            sda_r        <= '0';
-                            scl_r        <= '0';   -- SCL falls — START complete
-                            start_done_s <= '1';   -- tell Frame FSM
-                            bit_state_s  <= B_IDLE;
-
-                        -- -------------------------------------------------------
-                        -- Bit transmission:
-                        -- B_BIT_LO: drive SDA, hold SCL low
-                        -- B_BIT_HI: raise SCL, data valid
-                        -- Repeat for all 8 bits then go to ACK slot.
-                        -- -------------------------------------------------------
-                        when B_BIT_LO =>
-                            sda_r       <= shift_reg_s(7);   -- MSB first
-                            scl_r       <= '0';
-                            bit_state_s <= B_BIT_HI;
-
-                        when B_BIT_HI =>
-                            scl_r <= '1';   -- raise SCL, SDA valid
-                            if bit_cnt_s = 7 then
-                                -- Last bit done — move to ACK slot
-                                bit_cnt_s   <= 0;
-                                bit_state_s <= B_ACK_LO;
-                            else
-                                -- Shift next bit and continue
-                                bit_cnt_s   <= bit_cnt_s + 1;
-                                shift_reg_s <= shift_reg_s(6 downto 0) & '0';
-                                bit_state_s <= B_BIT_LO;
-                            end if;
-
-                        when B_ACK_LO =>
-                            sda_r       <= '1';   -- release SDA for target
-                            scl_r       <= '0';
-                            bit_state_s <= B_ACK_HI;
-
-                        when B_ACK_HI =>
-                            scl_r <= '1';
-                            -- Sample ACK: target pulls SDA low for ACK
-                            if sda_i = '0' then
-                                byte_ack_ok_s <= '1';   -- ACK
-                            else
-                                byte_ack_ok_s <= '0';   -- NACK
-                            end if;
-                            bit_state_s <= B_ACK_DONE;
-
-                        when B_ACK_DONE =>
-                            scl_r      <= '0';
-                            byte_ack_s <= '1';   -- tell Frame FSM byte is done
-                            bit_state_s <= B_IDLE;
-
-                        -- STOP condition
-                        when B_STOP_LO =>
-                            sda_r       <= '0';
-                            scl_r       <= '0';
-                            bit_state_s <= B_STOP_HI;
-
-                        when B_STOP_HI =>
-                            sda_r       <= '0';
-                            scl_r       <= '1';   -- SCL rises first
-                            bit_state_s <= B_STOP_SDA;
-
-                        when B_STOP_SDA =>
-                            sda_r       <= '1';   -- SDA rises while SCL high
-                            scl_r       <= '1';
-                            stop_done_s <= '1';   -- tell Frame FSM
-                            bit_state_s <= B_IDLE;
-
-                        when B_DONE =>
-                            bit_state_s <= B_IDLE;
-
-                        when others =>
-                            bit_state_s <= B_IDLE;
-
-                    end case;
-                end if;
-
-            end if;
-        end if;
-    end process bit_fsm_p;
-
+    end process tx_p;
 end architecture rtl;
