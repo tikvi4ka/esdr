@@ -124,3 +124,21 @@ ghdl -a --std=08 tool_controller/tb/tb_tc_response_encoder.vhd
 ghdl -e --std=08 tb_tc_response_encoder
 ghdl -r --std=08 tb_tc_response_encoder
 ```
+
+### Tool Controller top-level test
+
+```bash
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/ADC_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tool_controller_top.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tool_controller_top.vhd
+ghdl -e --std=08 tb_tool_controller_top
+ghdl -r --std=08 tb_tool_controller_top
+```
