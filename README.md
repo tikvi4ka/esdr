@@ -114,3 +114,13 @@ ghdl -a --std=08 tool_controller/tb/tb_tc_bldc_driver.vhd
 ghdl -e --std=08 tb_tc_bldc_driver
 ghdl -r --std=08 tb_tc_bldc_driver
 ```
+
+### Response encoder test
+
+```bash
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tc_response_encoder.vhd
+ghdl -e --std=08 tb_tc_response_encoder
+ghdl -r --std=08 tb_tc_response_encoder
+```
