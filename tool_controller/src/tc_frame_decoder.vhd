@@ -269,7 +269,7 @@ begin
                                 crc_ok_o <= '1';
                             end if;
 
-                            if cmd_ok_v then
+                            if crc_ok_v and cmd_ok_v then
                                 cmd_valid_o <= '1';
                             end if;
 
