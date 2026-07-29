@@ -63,3 +63,31 @@ ghdl -r --std=08 tb_bu_tc_i2c_link --vcd=sim_output/bu_tc_i2c_link.vcd
 ```
 
 The simulation ends with `PASS: BU <-> TC I2C link works in both directions`.
+
+## Tool Controller
+
+Run these from the project root.
+
+### ADC test
+
+```bash
+ghdl -a --std=08 tool_controller/src/ADC_8_bit.vhd
+ghdl -a --std=08 tool_controller/tb/tb_ADC_8_bit.vhd
+ghdl -e --std=08 tb_ADC_8_bit
+ghdl -r --std=08 tb_ADC_8_bit
+```
+
+### Frame decoder test
+
+```bash
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tc_frame_decoder.vhd
+ghdl -e --std=08 tb_tc_frame_decoder
+ghdl -r --std=08 tb_tc_frame_decoder
+```
+
+### Command executor check
+
+```bash
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+```
