@@ -86,8 +86,11 @@ ghdl -e --std=08 tb_tc_frame_decoder
 ghdl -r --std=08 tb_tc_frame_decoder
 ```
 
-### Command executor check
+### Command executor test
 
 ```bash
 ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tc_cmd_executor.vhd
+ghdl -e --std=08 tb_tc_cmd_executor
+ghdl -r --std=08 tb_tc_cmd_executor
 ```
