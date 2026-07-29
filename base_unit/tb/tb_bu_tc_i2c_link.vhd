@@ -51,10 +51,11 @@ architecture sim of tb_bu_tc_i2c_link is
     signal tc_tx_done_s         : std_logic;
     signal tc_tx_ack_error_s    : std_logic;
     signal read_frame_s         : frame_t := (others => (others => '0'));
-    signal read_len_s           : integer range 1 to 8 := 1;
+    signal read_len_s           : integer range 0 to 8 := 0;
     signal read_received_s      : frame_t := (others => (others => '0'));
     signal read_count_s         : integer range 0 to 8 := 0;
     signal read_error_seen_s    : std_logic := '0';
+    
 begin
     clk_s <= not clk_s after C_CLK_PERIOD / 2;
 

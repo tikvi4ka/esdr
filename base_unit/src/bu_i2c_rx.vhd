@@ -20,7 +20,7 @@ entity bu_i2c_rx is
         scl_o       : out std_logic;
 
         address_i   : in  std_logic_vector(6 downto 0);
-        read_len_i  : in  integer range 1 to MAX_BYTES;
+        read_len_i  : in  integer range 0 to MAX_BYTES;
         start_i     : in  std_logic;
 
         rx_data_o   : out std_logic_vector(7 downto 0);
