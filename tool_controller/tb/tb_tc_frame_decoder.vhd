@@ -88,7 +88,7 @@ begin
         send_byte(clk_i, rx_data_i, rx_valid_i, x"00");
 
         assert frame_valid_o = '1' severity failure;
-        assert crqc_ok_o = '0' severity failure;
+        assert crc_ok_o = '0' severity failure;
         assert cmd_valid_o = '0' severity failure;
         assert error_code_o = x"06" severity failure;
         assert nack_required_o = '1' severity failure;
