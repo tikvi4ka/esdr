@@ -94,3 +94,33 @@ ghdl -a --std=08 tool_controller/tb/tb_tc_cmd_executor.vhd
 ghdl -e --std=08 tb_tc_cmd_executor
 ghdl -r --std=08 tb_tc_cmd_executor
 ```
+
+### IO block test
+
+```bash
+ghdl -a --std=08 tool_controller/src/ADC_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tc_io_block.vhd
+ghdl -e --std=08 tb_tc_io_block
+ghdl -r --std=08 tb_tc_io_block
+```
+
+### BLDC driver test
+
+```bash
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tc_bldc_driver.vhd
+ghdl -e --std=08 tb_tc_bldc_driver
+ghdl -r --std=08 tb_tc_bldc_driver
+```
+
+### Response encoder test
+
+```bash
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/tb/tb_tc_response_encoder.vhd
+ghdl -e --std=08 tb_tc_response_encoder
+ghdl -r --std=08 tb_tc_response_encoder
+```
