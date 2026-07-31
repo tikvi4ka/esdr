@@ -39,7 +39,12 @@ entity base_unit_top is
         sys_state_o        : out std_logic_vector(7 downto 0);  -- Current system state
         active_seq_o       : out std_logic_vector(7 downto 0);  -- Active sequence ID
         error_code_o       : out std_logic_vector(7 downto 0);  -- Error code
-        tool_flags_o       : out std_logic_vector(7 downto 0)   -- Tool status flags
+        tool_flags_o       : out std_logic_vector(7 downto 0);  -- Tool status flags
+
+        -- I2C master interface to Tool Controller
+        i2c_scl_o          : out std_logic;
+        i2c_sda_i          : in  std_logic;
+        i2c_sda_drive_o    : out std_logic   -- '0' pulls SDA low, '1' releases it
     );
 end entity base_unit_top;
 
@@ -134,7 +139,11 @@ begin
             active_seq_o     => active_seq_s,
             error_code_o     => seq_error_code_s,
             tool_flags_o     => tool_flags_s,
-            nack_error_o     => nack_error_s
+            nack_error_o     => nack_error_s,
+
+            i2c_scl_o        => i2c_scl_o,
+            i2c_sda_i        => i2c_sda_i,
+            i2c_sda_drive_o  => i2c_sda_drive_o
         );
 
     -- ========================================================================

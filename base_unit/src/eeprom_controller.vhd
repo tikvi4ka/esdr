@@ -22,6 +22,9 @@ architecture rtl of eeprom_controller is
     signal eeprom_mem : memory_t := (
         0 => x"0101",
         1 => x"1000",
+        3 => x"1005",   -- MOTOR_SET_SPEED, motor 0, speed 5
+        4 => x"2001",   -- DOUT_SET, bitmask 0x01
+        5 => x"1103",   -- wait — check nibble packing against bu_frame_encoder's mapping
         others => x"0000"
     );
 

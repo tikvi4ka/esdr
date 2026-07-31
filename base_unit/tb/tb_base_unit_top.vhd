@@ -40,6 +40,10 @@ architecture sim of tb_base_unit_top is
     signal error_code_o      : std_logic_vector(7 downto 0);
     signal tool_flags_o      : std_logic_vector(7 downto 0);
 
+    signal i2c_scl_o         : std_logic;
+    signal i2c_sda_i         : std_logic;
+    signal i2c_sda_drive_o   : std_logic;
+
     --------------------------------------------------------------------
     -- UART byte sender helper (8N1 format)
     --------------------------------------------------------------------
@@ -85,7 +89,10 @@ begin
             sys_state_o        => sys_state_o,
             active_seq_o       => active_seq_o,
             error_code_o       => error_code_o,
-            tool_flags_o       => tool_flags_o
+            tool_flags_o       => tool_flags_o,
+            i2c_scl_o          => i2c_scl_o,
+            i2c_sda_i          => i2c_sda_i,
+            i2c_sda_drive_o    => i2c_sda_drive_o
         );
 
     --------------------------------------------------------------------

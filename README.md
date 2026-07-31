@@ -142,3 +142,38 @@ ghdl -a --std=08 tool_controller/tb/tb_tool_controller_top.vhd
 ghdl -e --std=08 tb_tool_controller_top
 ghdl -r --std=08 tb_tool_controller_top
 ```
+
+## Base Unit/Tool Controller Integration
+
+Run this from the project root.
+
+```bash
+ghdl -a --std=08 base_unit/src/eeprom_pkg.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/uart_tx.vhd
+ghdl -a --std=08 base_unit/src/uart_rx.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/eeprom_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_sequence_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_input_decoder.vhd
+ghdl -a --std=08 base_unit/src/bu_input_frontend.vhd
+ghdl -a --std=08 base_unit/src/bu_output_frontend.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/adc_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/tool_controller_top.vhd
+ghdl -a --std=08 base_unit/tb/tb_integration_bu_tc.vhd
+ghdl -e --std=08 tb_integration_bu_tc
+ghdl -r --std=08 tb_integration_bu_tc --wave=integration.ghw
+gtkwave integration.ghw
+```
