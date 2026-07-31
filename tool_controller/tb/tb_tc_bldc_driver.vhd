@@ -44,7 +44,7 @@ begin
         rst_n_i <= '1';
         speed_i <= x"10";
 
-        for i in 0 to 31 loop
+        for i in 0 to 63 loop
             wait until rising_edge(clk_i);
             wait for 1 ns;
             a_high := a_high or pwm_a_o = '1';
@@ -67,7 +67,7 @@ begin
         c_low  := false;
         speed_i <= x"90";
 
-        for i in 0 to 31 loop
+        for i in 0 to 63 loop
             wait until rising_edge(clk_i);
             wait for 1 ns;
             a_high := a_high or pwm_a_o = '1';

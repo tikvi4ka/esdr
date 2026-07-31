@@ -61,9 +61,13 @@ begin
     end process;
 
     gen_adc : for i in 0 to 3 generate
+        signal analog_value_s : real range -15.0 to 15.0 := 0.0;
+    begin
+        analog_value_s <= analog_in_i(i);
+
         adc_inst : entity work.ADC_8_bit
             port map (
-                analog_in  => analog_in_i(i),
+                analog_in   => analog_value_s,
                 digital_out => adc_values_s(i)
             );
     end generate;
@@ -95,7 +99,8 @@ begin
     status_byte_o(0) <= '1';
     status_byte_o(1) <= '1';
     status_byte_o(2) <= tool_busy_i;
-    status_byte_o(3) <= '1' when reg_m0_speed_s /= x"00" or reg_m1_speed_s /= x"00" else '0';
+    status_byte_o(3) <= '1' when reg_m0_speed_s /= x"00" or
+                                 reg_m1_speed_s /= x"00" else '0';
     status_byte_o(4) <= '1' when reg_dig_out_s /= x"00" else '0';
     status_byte_o(5) <= '0';
     status_byte_o(6) <= fault_i;
