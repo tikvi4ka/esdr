@@ -3,18 +3,20 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.i2c_pkg.all;
 
--- ============================================================================
 -- Base Unit Sequence Controller (multi-instruction version)
 --
--- On cmd_start_i, walks EEPROM starting at address = seq_id_i, encoding and
+-- On cmd_start_i, pings EEPROM starting at address = seq_id_i, encoding and
 -- sending each 16-bit instruction word to the Tool Controller over I2C, one
 -- at a time, waiting for each I2C write to complete before fetching the
 -- next word. Stops at the first x"0000" word (terminator / uninitialized
--- EEPROM cell) and reports Finished.
+-- EEPROM cell).
 --
--- NOTE: cmd_pause_i currently only sets the status flag; it does not freeze
--- mid-fetch/mid-send
--- ============================================================================
+-- A x"0000" word is interpreted two different ways depending on when it's
+-- seen:
+--   - If it's the very FIRST word fetched (seq_id_i itself was never
+--     programmed) -> Invalid Sequence ID (error_code=0x02), NACK, Error.
+--   - If it's seen AFTER at least one real instruction executed -> the
+--     sequence legitimately ended -> Finished, ACK.
 
 entity bu_sequence_controller is
     generic (
@@ -57,6 +59,12 @@ architecture rtl of bu_sequence_controller is
     signal eeprom_start_s  : std_logic;
     signal instruction_s   : std_logic_vector(15 downto 0);
     signal eeprom_valid_s  : std_logic;
+    signal first_fetch_s   : std_logic := '0';  -- '1' only for the very first
+                                                 -- fetch of a sequence, so we
+                                                 -- can tell "never programmed"
+                                                 -- (Invalid Sequence ID) apart
+                                                 -- from "ran out normally"
+                                                 -- (Finished)
 
     -- Frame encoder
     signal encode_s        : std_logic;
@@ -79,7 +87,8 @@ architecture rtl of bu_sequence_controller is
         S_I2C_START,
         S_I2C_WAIT,
         S_SEQ_DONE,
-        S_SEQ_ERROR
+        S_SEQ_ERROR,
+        S_SEQ_INVALID_ID
     );
     signal state_s : state_t := S_IDLE;
 
@@ -139,13 +148,14 @@ begin
             i2c_start_s    <= '0';
 
             if rst_i = '1' then
-                state_s      <= S_IDLE;
-                pc_s         <= (others => '0');
-                sys_state_o  <= x"00";
-                active_seq_o <= x"00";
-                error_code_o <= x"00";
-                tool_flags_o <= x"00";
-                nack_error_o <= x"00";
+                state_s       <= S_IDLE;
+                pc_s          <= (others => '0');
+                first_fetch_s <= '0';
+                sys_state_o   <= x"00";
+                active_seq_o  <= x"00";
+                error_code_o  <= x"00";
+                tool_flags_o  <= x"00";
+                nack_error_o  <= x"00";
 
             else
                 if cmd_status_req_i = '1' then
@@ -156,11 +166,12 @@ begin
 
                     when S_IDLE =>
                         if cmd_start_i = '1' then
-                            pc_s         <= unsigned(seq_id_i);
-                            active_seq_o <= seq_id_i;
-                            sys_state_o  <= x"01";  -- Running
-                            error_code_o <= x"00";
-                            state_s      <= S_FETCH;
+                            pc_s          <= unsigned(seq_id_i);
+                            active_seq_o  <= seq_id_i;
+                            sys_state_o   <= x"01";  -- Running
+                            error_code_o  <= x"00";
+                            first_fetch_s <= '1';
+                            state_s       <= S_FETCH;
                         end if;
 
                     when S_FETCH =>
@@ -170,10 +181,15 @@ begin
                     when S_FETCH_WAIT =>
                         if eeprom_valid_s = '1' then
                             if instruction_s = x"0000" then
-                                state_s <= S_SEQ_DONE;   -- terminator reached
+                                if first_fetch_s = '1' then
+                                    state_s <= S_SEQ_INVALID_ID;  -- seq_id was never programmed
+                                else
+                                    state_s <= S_SEQ_DONE;        -- terminator reached normally
+                                end if;
                             else
-                                encode_s <= '1';
-                                state_s  <= S_ENCODE_WAIT;
+                                first_fetch_s <= '0';
+                                encode_s      <= '1';
+                                state_s       <= S_ENCODE_WAIT;
                             end if;
                         end if;
 
@@ -207,6 +223,13 @@ begin
                         sys_state_o  <= x"04";  -- Error
                         send_nack_o  <= '1';
                         nack_error_o <= error_code_o;
+                        state_s      <= S_IDLE;
+
+                    when S_SEQ_INVALID_ID =>
+                        sys_state_o  <= x"04";  -- Error
+                        error_code_o <= x"02";  -- Invalid Sequence ID
+                        send_nack_o  <= '1';
+                        nack_error_o <= x"02";
                         state_s      <= S_IDLE;
 
                 end case;
