@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmiModelDescription fmiVersion="2.0" modelName="ToolController"
+    guid="{b1a5e000-0000-4000-8000-000000000002}"
+    generationTool="manual">
+
+  <CoSimulation modelIdentifier="ToolController"
+      canHandleVariableCommunicationStepSize="true"/>
+
+  <!-- See BaseUnit_modelDescription.xml - same single-cycle stepSize requirement applies here. -->
+
+  <ModelVariables>
+    <!-- Inputs -->
+    <ScalarVariable name="scl_bus_in" valueReference="0" causality="input" variability="discrete">
+      <Boolean start="true"/>
+    </ScalarVariable>
+    <ScalarVariable name="sda_bus_in" valueReference="1" causality="input" variability="discrete">
+      <Boolean start="true"/>
+    </ScalarVariable>
+    <ScalarVariable name="dig_in" valueReference="2" causality="input" variability="discrete">
+      <Integer start="0" min="0" max="255"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc0" valueReference="3" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc1" valueReference="4" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc2" valueReference="5" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc3" valueReference="6" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+
+    <!-- Outputs -->
+    <ScalarVariable name="sda_drive_o" valueReference="7" causality="output" variability="discrete">
+      <Boolean/>
+      <!-- Feed into the bus-AND glue along with BaseUnit's sda_drive_o -->
+    </ScalarVariable>
+    <ScalarVariable name="dig_out" valueReference="8" causality="output" variability="discrete">
+      <Integer min="0" max="255"/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm1_a" valueReference="9" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm1_b" valueReference="10" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm1_c" valueReference="11" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm2_a" valueReference="12" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm2_b" valueReference="13" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm2_c" valueReference="14" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+  </ModelVariables>
+
+  <ModelStructure>
+    <Outputs>
+      <Unknown index="8"/>
+      <Unknown index="9"/>
+      <Unknown index="10"/>
+      <Unknown index="11"/>
+      <Unknown index="12"/>
+      <Unknown index="13"/>
+      <Unknown index="14"/>
+      <Unknown index="15"/>
+    </Outputs>
+    <InitialUnknowns>
+      <Unknown index="8"/>
+      <Unknown index="9"/>
+      <Unknown index="10"/>
+      <Unknown index="11"/>
+      <Unknown index="12"/>
+      <Unknown index="13"/>
+      <Unknown index="14"/>
+      <Unknown index="15"/>
+    </InitialUnknowns>
+  </ModelStructure>
+
+</fmiModelDescription>

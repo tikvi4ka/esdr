@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmiModelDescription fmiVersion="2.0" modelName="BaseUnit"
+    guid="{b1a5e000-0000-4000-8000-000000000001}"
+    generationTool="manual">
+
+  <CoSimulation modelIdentifier="BaseUnit"
+      canHandleVariableCommunicationStepSize="true"/>
+
+  <!--
+    IMPORTANT: the host must call fmi2DoStep with communicationStepSize
+    equal to exactly one system clock period (20 ns, 50 MHz) for the
+    entire duration a sequence might be executing - not only during
+    detected I2C activity. See BaseUnit_fmi.c header comment.
+  -->
+
+  <ModelVariables>
+    <!-- Inputs -->
+    <ScalarVariable name="trigger" valueReference="0" causality="input" variability="discrete">
+      <Boolean start="false"/>
+    </ScalarVariable>
+    <ScalarVariable name="cmd_type" valueReference="1" causality="input" variability="discrete">
+      <Integer start="0"/>
+      <!-- 1=START 2=STOP 3=PAUSE 4=RESUME 16=STATUS_REQ 32=RESET_ERROR -->
+    </ScalarVariable>
+    <ScalarVariable name="seq_id" valueReference="2" causality="input" variability="discrete">
+      <Integer start="0"/>
+    </ScalarVariable>
+    <ScalarVariable name="sda_bus_in" valueReference="3" causality="input" variability="discrete">
+      <Boolean start="true"/>
+      <!-- Fed from the bus-AND glue: bu_sda_drive_out AND tc_sda_drive_out -->
+    </ScalarVariable>
+
+    <!-- Outputs -->
+    <ScalarVariable name="scl_o" valueReference="4" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="sda_drive_o" valueReference="5" causality="output" variability="discrete">
+      <Boolean/>
+      <!-- '0'=pulling SDA low, '1'=released. Feed into the bus-AND glue. -->
+    </ScalarVariable>
+    <ScalarVariable name="uart_busy" valueReference="6" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="sys_state" valueReference="7" causality="output" variability="discrete">
+      <Integer/>
+      <!-- 0=Idle 1=Running 2=Paused 3=Finished 4=Error -->
+    </ScalarVariable>
+    <ScalarVariable name="active_seq" valueReference="8" causality="output" variability="discrete">
+      <Integer/>
+    </ScalarVariable>
+    <ScalarVariable name="error_code" valueReference="9" causality="output" variability="discrete">
+      <Integer/>
+    </ScalarVariable>
+    <ScalarVariable name="tool_flags" valueReference="10" causality="output" variability="discrete">
+      <Integer/>
+    </ScalarVariable>
+  </ModelVariables>
+
+  <ModelStructure>
+    <Outputs>
+      <Unknown index="5"/>
+      <Unknown index="6"/>
+      <Unknown index="7"/>
+      <Unknown index="8"/>
+      <Unknown index="9"/>
+      <Unknown index="10"/>
+      <Unknown index="11"/>
+    </Outputs>
+    <InitialUnknowns>
+      <Unknown index="5"/>
+      <Unknown index="6"/>
+      <Unknown index="7"/>
+      <Unknown index="8"/>
+      <Unknown index="9"/>
+      <Unknown index="10"/>
+      <Unknown index="11"/>
+    </InitialUnknowns>
+  </ModelStructure>
+
+</fmiModelDescription>
