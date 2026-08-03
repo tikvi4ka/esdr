@@ -1,0 +1,1896 @@
+% =====================================================================
+% Embedded Systems Design for Robotics -- Group Project
+% Complete Project Documentation
+%
+% This single LaTeX file documents every section of the esdr/ repository:
+%   - Project introduction and specifications (docs/)
+%   - Base Unit design (base_unit/)
+%   - Tool Controller design (tool_controller/)
+%   - BU <-> TC I2C link and the frame protocol layer
+%   - Test, verification and validation (test_validation/, tb/)
+%   - Tooling and visualization (tooling_visualization/)
+%
+% Build with:  pdflatex ESDR_Documentation.tex  (run twice for the TOC)
+% =====================================================================
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{mathtools}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{codeframe}{RGB}{200,200,200}
+
+\lstdefinestyle{plainstyle}{
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+}
+\lstdefinestyle{vhdlstyle}{
+  language=VHDL,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!45!black}\itshape,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+}
+\lstset{style=plainstyle}
+
+% Allow generous stretching so long \texttt{} paths wrap instead of
+% overflowing into the margin.
+\emergencystretch=3em
+\tolerance=2000
+
+\newcommand{\filepath}[1]{\texttt{#1}}
+\newcommand{\entity}[1]{\texttt{#1}}
+\newcommand{\sig}[1]{\texttt{#1}}
+
+\title{\Huge Embedded Systems Design for Robotics\\[0.5em]
+       \LARGE Flexible Industrial Robot Tool\\[0.5em]
+       \Large Complete Project Documentation}
+\author{ES Design Project Team\\[0.5em]
+        \small Customer: DI Dr.\ Michael Rathmair (FH JOANNEUM, joanneum.at/robotics)}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+% =====================================================================
+\chapter{Introduction and Project Overview}
+% =====================================================================
+\label{ch:intro}
+
+This document is the consolidated documentation of the \emph{Embedded
+Systems Design for Robotics} group project (``ES Design Project'',
+version SS~2026). It merges the existing per-team documentation found in
+the repository (specifications, interface documents, testbench reports)
+with a complete reference of the VHDL design as implemented, and covers
+every top-level section of the \filepath{esdr/} project folder.
+
+\section{Project Goal}
+
+The goal of the voluntary ES design project (impact: max.\ 30~Credit\$)
+is the development of a \textbf{Flexible Industrial Robot Tool} for
+flexible production. The product consists of two embedded systems:
+
+\begin{itemize}
+  \item A \textbf{Base Unit (BU)} that acts as a customizable,
+        programmable sequencer tool. It is located close to the robot
+        controller, holds its sequence software in an external EEPROM
+        memory, controls the actuation of tool components, and
+        communicates with the robot controller.
+  \item A \textbf{Tool Controller (TC)} located at the tool flange of
+        the robot; an embedded system to which actuators and tool units
+        can be connected individually and in a flexible way. The
+        operation sequence of the tool units comes from the Base Unit;
+        the Tool Controller is responsible for controlling the behavior
+        of the tool units.
+\end{itemize}
+
+\section{Customer Requirements (First Specification)}
+
+From the customer's introduction (\filepath{ES\_Design\_Project\_Introduction.pdf}):
+
+\paragraph{Base Unit}
+\begin{itemize}
+  \item Located close to the robot controller.
+  \item Connected to the robot controller via an \textbf{RS485}
+        interface (the robot controller interface specification is
+        provided by the customer).
+  \item The BU--TC connection can be defined by the team: cable length
+        max.\ 5\,m, protocol/cable/connector to be selected, data rate
+        to be elaborated. Suggested by the customer: SPI or I\textsuperscript{2}C.
+  \item The BU shall have a processor.
+  \item The software for the sequence program resides in an external
+        EPROM (IC selectable, for min.\ 100 instructions).
+\end{itemize}
+
+\paragraph{Tool Controller}
+Connectable tool components:
+\begin{itemize}
+  \item 8 digital inputs (e.g.\ position switches, digital sensors),
+  \item 8 digital outputs (e.g.\ vacuum gripper, lights),
+  \item 2 outputs for brushless DC motors (3-phase sinus PWM, target
+        speed input, dual-rail supply, adjustable target rotation
+        speed, 6\,$\times$\,PWM output with duty cycle following a sine
+        function with $120^\circ$ phase shift),
+  \item 4 analog inputs (e.g.\ linear position sensors).
+\end{itemize}
+
+\section{Teams and Project Tasks}
+
+The project is organized as team work (everybody receives the same
+amount of credits):
+
+\begin{enumerate}
+  \item \textbf{BU Design Team} -- design of the Base Unit
+        (Chapter~\ref{ch:baseunit}).
+  \item \textbf{TC Design Team} -- design of the Tool Controller
+        (Chapter~\ref{ch:toolcontroller}).
+  \item \textbf{Test, Verification and Validation Team} -- validate the
+        concepts and design (building the right product for the
+        customer), verify that the designs of the development teams
+        work correctly, design test scenarios and perform tests
+        (testbench design), evaluate completeness and quality of the
+        tests, create mockups for component tests (e.g.\ the robot
+        controller), and perform component and integration tests
+        (Chapter~\ref{ch:testvalidation}).
+  \item \textbf{Tooling and Visualization Team} -- research and
+        evaluate available EDA tools (no tools are provided by the
+        customer), elaborate a toolchain for the development and
+        testing teams, and validate the product in \textbf{two use-case
+        scenarios}. For visualization the customer provides the
+        professional simulator \emph{TWIN} from DigiFai (Virtual 3D
+        Systems); the challenge lies in simulator coupling and
+        co-simulation, i.e.\ the integration of the VHDL simulation
+        with FMUs (Chapter~\ref{ch:tooling}).
+\end{enumerate}
+
+Additionally, one or two persons take the role of \textbf{Project Lead
+and Documentation}: internal coordination and project management (task
+planning, definition of deliverables and milestones, project plan),
+information sharing between the development teams, coordination of
+interface definitions, development of customer documents (project
+documentation, presentation of results), and customer contact outside
+of the regular meetings.
+
+\section{Customer's Timeplan}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Nr.} & \textbf{Date} & \textbf{Title} \\
+\midrule
+1--7 & 05 Mar -- 30 Apr & Introduction, basics and VHDL lectures \\
+8  & 07 May & Project introduction and teaming + lecture \\
+9  & 21 May & Lecture + project jour fixe with customer (full team) \\
+10 & 28 May & Lecture (online) \\
+11 & 11 Jun & Customer design review session (full team) \\
+12 & 18 Jun & Summary lecture, exam preparation and next steps \\
+13 & 25 Jun & Project customer presentation -- feedback session (full team) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Repository Layout}
+
+\begin{lstlisting}
+esdr/
+  README.md                  Tool setup and simulation run commands
+  trace.txt                  Captured co-simulation debug trace
+  base_unit/                 Base Unit VHDL sources, testbenches, docs
+    src/  tb/  docs/
+  tool_controller/           Tool Controller VHDL sources, testbenches, docs
+    src/  tb/  docs/
+  test_validation/           Test & validation documentation
+    docs/  simulations/  test_cases/
+  tooling_visualization/     Co-simulation, FMU export, TWIN project
+    visualization/  twin/  docs/  tools/
+  docs/                      Project-wide documents (specifications, ...)
+  diagrams/                  (empty placeholder)
+  meeting_notes/             (empty placeholder)
+\end{lstlisting}
+
+% =====================================================================
+\chapter{System Overview and Specifications}
+% =====================================================================
+\label{ch:specs}
+
+This chapter reproduces the content of the internal specifications
+document (\filepath{esdr/docs/Specifications.docx}) together with the
+system-wide constants that all modules implement consistently.
+
+\section{System Architecture}
+
+\begin{center}
+\begin{tabular}{ccccc}
+\textbf{Robot Controller} & $\xleftrightarrow{\;\text{RS485/UART}\;}$ &
+\textbf{Base Unit} & $\xleftrightarrow{\;\text{I}^2\text{C}\;}$ &
+\textbf{Tool Controller} \\
+ & & \small(+ external EEPROM) & & \small(DIO, ADC, 2$\times$BLDC) \\
+\end{tabular}
+\end{center}
+
+The Base Unit has a customizable EEPROM memory block that stores tool
+controller command sequences. These sequences are sent to the Tool
+Controller to be executed. The Base Unit is controlled by the robot
+controller. The Tool Controller receives atomic commands from the Base
+Unit, executes them using PWM, GPIO and ADC, maintains and exposes a
+status byte, and handles the emergency stop with top priority. The Tool
+Controller does not require a sequencing state machine of its own: it
+simply receives commands from the Base Unit and executes them by
+manipulating the digital outputs and motors, using its own brushless DC
+motor driver and analog-to-digital converter.
+
+\section{Software Tools}
+
+\begin{itemize}
+  \item VHDL simulation: \textbf{GHDL} and \textbf{GTKWave}
+  \item Visualization: \textbf{DigiFai TWIN} (\url{https://www.digifai.com/en/twin})
+  \item Recommended editor: VS Code with the TerosHDL and VHDL extensions
+\end{itemize}
+
+The design requires \textbf{VHDL-2008} (\sig{real\_vector} ports on the
+Tool Controller, \sig{std.env.stop} in the testbenches), so all GHDL
+invocations use \texttt{--std=08}.
+
+\section{Robot Controller \texorpdfstring{$\leftrightarrow$}{<->} Base Unit Physical Link}
+
+\begin{center}
+\begin{tabular}{@{}p{3.5cm}p{10.5cm}@{}}
+\toprule
+\textbf{Item} & \textbf{Specification} \\
+\midrule
+Topology & Point-to-point \\
+Mode & Half-duplex \\
+Connector & IP67 4-pin, male (Base Unit), female (Robot Controller) \\
+Cable & M12 A-coded shielded twisted pair, 4-pin: RS485 D+ (B) --
+        UART TX/RX+, RS485 D$-$ (A) -- UART TX/RX$-$, GND, shield \\
+Termination & 120\,$\Omega$ at both ends \\
+Max.\ cable length & $\leq$ 10\,m (short-distance industrial wiring) \\
+UART format & 115200 baud, 8 data bits, no parity, 1 stop bit (8N1) \\
+System clock & 50\,MHz \\
+Frame format & SOF (0xAA) + LENGTH + COMMAND + PAYLOAD + CRC-8 \\
+CRC & CRC-8, polynomial 0x07, init 0x00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{System-Wide Protocol Constants}
+\label{sec:protoconst}
+
+The following constants are implemented consistently across the whole
+design (verified in the sources):
+
+\begin{itemize}
+  \item \textbf{SOF} = \texttt{0xAA} on both links (RC--BU and BU--TC).
+  \item \textbf{CRC-8}: polynomial $x^8+x^2+x+1$ (\texttt{0x07}),
+        initial value \texttt{0x00}, MSB first, no final XOR, computed
+        over LENGTH + CMD + PAYLOAD (the SOF is \emph{not} included).
+        The identical function is implemented in
+        \entity{bu\_input\_decoder}, \entity{bu\_frame\_encoder},
+        \entity{uart\_tx}, \entity{tc\_frame\_decoder} and
+        \entity{tc\_response\_encoder}.
+  \item \textbf{LENGTH} counts the bytes from CMD to the end of the
+        payload (excluding SOF and CRC). A command without payload has
+        LENGTH = 1.
+  \item \textbf{TC I\textsuperscript{2}C address} = \texttt{0x42}
+        (7-bit \texttt{1000010}); on the wire \texttt{0x84} for a write
+        and \texttt{0x85} for a read.
+  \item \textbf{System states} (\sig{sys\_state}): \texttt{0x00} Idle/Stopped,
+        \texttt{0x01} Running, \texttt{0x02} Paused, \texttt{0x03}
+        Finished, \texttt{0x04} Error.
+\end{itemize}
+
+\section{Robot Controller Command Set (RC \texorpdfstring{$\rightarrow$}{->} BU)}
+\label{sec:rccommands}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{CMD} & \textbf{Name} & \textbf{LENGTH} & \textbf{Payload} \\
+\midrule
+0x01 & START        & 2 & \sig{seq\_id} (sequence number) \\
+0x02 & STOP         & 1 & -- \\
+0x03 & PAUSE        & 1 & -- \\
+0x04 & RESUME       & 1 & -- \\
+0x10 & STATUS\_REQ  & 1 & -- \\
+0x20 & RESET\_ERROR & 1 & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The Base Unit responds with one of three response frames
+(command codes 0x80--0x82):
+
+\begin{center}
+\begin{tabular}{@{}lp{7.2cm}p{4.6cm}@{}}
+\toprule
+\textbf{Response} & \textbf{Frame} & \textbf{Meaning} \\
+\midrule
+ACK    & \texttt{AA 01 81 CRC} & Command accepted \\
+NACK   & \texttt{AA 02 82 error\_code CRC} & Command rejected, error attached \\
+STATUS & \texttt{AA 05 80 sys\_state active\_seq error\_code tool\_flags CRC} & Status response \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Tool Controller Instruction Set (BU \texorpdfstring{$\rightarrow$}{->} TC)}
+\label{sec:tccommands}
+
+\begin{center}
+\begin{tabular}{@{}lllp{6cm}@{}}
+\toprule
+\textbf{CMD} & \textbf{Name} & \textbf{Payload} & \textbf{Description} \\
+\midrule
+0x10 & MOTOR\_SET\_SPEED & [motor\_id][speed] & Set target speed for motor 0 or 1 \\
+0x11 & MOTOR\_STOP       & [motor\_id]        & Stop a specific motor \\
+0x12 & MOTOR\_STOP\_ALL  & --                 & Stop both motors immediately \\
+0x20 & DOUT\_SET         & [bitmask]          & Set all 8 outputs using a bitmask \\
+0x21 & DOUT\_SET\_PIN    & [pin][value]       & Set a single output \\
+0x30 & DIN\_READ         & --                 & Request all 8 digital input states \\
+0x40 & ADC\_READ         & [channel]          & Request conversion on channel 0--3 \\
+0x50 & STATUS\_GET       & --                 & Request TC status byte \\
+0x51 & ESTOP             & --                 & Immediate stop of all outputs/motors \\
+0x52 & RESET             & --                 & Clear errors, reinitialize TC \\
+\midrule
+0x81 & ACK  & --            & Response: command accepted and executed \\
+0x82 & NACK & [error\_code] & Response: command not accepted \\
+0x83 & DATA & [data]        & Response to a read request (DIN/ADC/STATUS) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Tool Controller Status Flags}
+\label{sec:tcstatus}
+
+\begin{center}
+\begin{tabular}{@{}lllp{6.5cm}@{}}
+\toprule
+\textbf{Bit} & \textbf{Mask} & \textbf{Name} & \textbf{Meaning} \\
+\midrule
+0 & 0x01 & TC\_CONNECTED & Tool Controller communication active \\
+1 & 0x02 & TOOL\_READY   & Tool system initialized and ready \\
+2 & 0x04 & TOOL\_BUSY    & Tool sequence currently executing \\
+3 & 0x08 & MOTOR\_ACTIVE & At least one BLDC motor active \\
+4 & 0x10 & IO\_ACTIVE    & One or more outputs active \\
+5 & 0x20 & WARNING       & Non-critical warning present \\
+6 & 0x40 & FAULT         & Fault/error condition active \\
+7 & 0x80 & ESTOP\_ACTIVE & Emergency stop active \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+In the implementation (\entity{tc\_io\_block}) bits 0 and 1 are
+hardwired to \texttt{'1'}, bit 5 is unused (\texttt{'0'}), and the
+remaining bits are driven from \sig{tool\_busy}, the motor-speed and
+digital-output registers, \sig{fault} and \sig{estop}.
+
+\section{Error Codes}
+\label{sec:errorcodes}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Value} & \textbf{Meaning} \\
+\midrule
+0x00 & No error \\
+0x01 & Invalid command \\
+0x02 & Invalid sequence ID \\
+0x03 & Sequence execution error \\
+0x04 & Communication error BU--TC \\
+0x05 & Tool Controller not responding \\
+0x06 & CRC error \\
+0x07 & Emergency stop \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\chapter{Development Environment and Simulation Workflow}
+% =====================================================================
+\label{ch:environment}
+
+This chapter documents the content of \filepath{esdr/README.md}: the
+required tools and the exact commands to build and run every
+simulation.
+
+\section{Required Tools}
+
+For VHDL simulation: GHDL, GTKWave, Git, VS Code. Recommended VS Code
+extensions: TerosHDL, VHDL.
+
+\subsection{Windows Setup}
+Download and install GHDL and GTKWave, then make sure the respective
+\texttt{bin} folders are added to the system \texttt{Path} environment
+variable. Restart VS Code / the terminal and check:
+\begin{lstlisting}
+ghdl --version
+gtkwave --version
+\end{lstlisting}
+
+\subsection{Linux Setup}
+GHDL and GTKWave are available through the system package manager, so
+no manual PATH setup is needed. For manual downloads add the folders
+containing the executables to \texttt{PATH}, e.g.:
+\begin{lstlisting}
+export PATH="$PATH:/path/to/ghdl/bin"
+export PATH="$PATH:/path/to/gtkwave/bin"
+\end{lstlisting}
+and add the lines to the shell configuration to make them permanent.
+
+\section{Example VHDL Test (AND Gate)}
+
+Installation can be verified with the example AND gate in
+\filepath{base\_unit/src/example/}. From the project root:
+\begin{lstlisting}
+mkdir sim_output
+ghdl -a base_unit/src/example/and_gate.vhd
+ghdl -a base_unit/tb/example/tb_and_gate.vhd
+ghdl -e tb_and_gate
+ghdl -r tb_and_gate --vcd=sim_output/wave.vcd
+gtkwave sim_output/wave.vcd
+\end{lstlisting}
+In GTKWave, adding the signals \sig{a}, \sig{b}, \sig{y} to the
+waveform view shows \sig{y} = 1 exactly when both inputs are 1.
+
+\section{Running the Unit and Integration Tests}
+\label{sec:runtests}
+
+All commands are run from the project root and require
+\texttt{--std=08}. The most important test runs:
+
+\paragraph{BU/TC I\textsuperscript{2}C link test}
+\begin{lstlisting}
+mkdir -p sim_output
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 base_unit/tb/tb_bu_tc_i2c_link.vhd
+ghdl -e --std=08 tb_bu_tc_i2c_link
+ghdl -r --std=08 tb_bu_tc_i2c_link --vcd=sim_output/bu_tc_i2c_link.vcd
+\end{lstlisting}
+The simulation ends with
+\texttt{PASS: BU <-> TC I2C link works in both directions}.
+
+\paragraph{Tool Controller unit tests}
+Each Tool Controller module has its own testbench; the analysis order
+matters because of dependencies. For example the ADC test:
+\begin{lstlisting}
+ghdl -a --std=08 tool_controller/src/ADC_8_bit.vhd
+ghdl -a --std=08 tool_controller/tb/tb_ADC_8_bit.vhd
+ghdl -e --std=08 tb_ADC_8_bit
+ghdl -r --std=08 tb_ADC_8_bit
+\end{lstlisting}
+The frame decoder, command executor, IO block, BLDC driver and
+response encoder tests follow the same pattern
+(see \filepath{README.md} for the exact file lists; the IO block needs
+\filepath{ADC\_8\_bit.vhd} and \filepath{tc\_bdcm\_driver.vhd} analysed
+first, the response encoder needs \filepath{base\_unit/src/bu\_i2c\_tx.vhd}
+for the shared \entity{i2c\_pkg}).
+
+\paragraph{Tool Controller top-level test}
+Analyse \filepath{bu\_i2c\_tx.vhd} (for \entity{i2c\_pkg}) plus all nine
+TC sources, then \filepath{tb\_tool\_controller\_top.vhd}, elaborate and
+run \entity{tb\_tool\_controller\_top}.
+
+\paragraph{Base Unit / Tool Controller integration}
+Analyse all BU and TC sources (see \filepath{README.md} for the full
+command list; it contains a few redundant duplicate lines), then:
+\begin{lstlisting}
+ghdl -a --std=08 base_unit/tb/tb_integration_bu_tc.vhd
+ghdl -e --std=08 tb_integration_bu_tc
+ghdl -r --std=08 tb_integration_bu_tc --wave=integration.ghw
+gtkwave integration.ghw
+\end{lstlisting}
+
+Note: the integration command list in \filepath{README.md} contains one
+line referring to \filepath{tool\_controller/src/adc\_8\_bit.vhd} in
+lower case; the file is actually named \filepath{ADC\_8\_bit.vhd}, so
+on a case-sensitive filesystem (Linux) that line must be corrected
+before the list runs through.
+
+% =====================================================================
+\chapter{Base Unit Design}
+% =====================================================================
+\label{ch:baseunit}
+
+The Base Unit is implemented in \filepath{esdr/base\_unit/src/} as a
+fully synchronous design running from a single 50\,MHz clock. This
+chapter combines the existing Base Unit documentation
+(\filepath{base\_unit/docs/UART\_notes.pdf},
+\filepath{base\_unit/docs/i2c\_documentation.pdf},
+\filepath{esdr/docs/frame encoding decoding.docx}) with a module-by-module
+reference of the implementation.
+
+\section{Top Level: \entity{base\_unit\_top}}
+
+\textbf{File:} \filepath{base\_unit/src/base\_unit\_top.vhd}
+
+\paragraph{Generics}
+\begin{itemize}
+  \item \sig{CLOCK\_FREQ\_HZ} : positive := 50\,000\,000
+  \item \sig{BAUD\_RATE} : positive := 115\,200
+\end{itemize}
+
+\paragraph{Ports}
+\begin{center}
+\small
+\begin{tabular}{@{}p{5.2cm}llp{5.2cm}@{}}
+\toprule
+\textbf{Port} & \textbf{Dir} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\sig{clk\_i}, \sig{rst\_i} & in & std\_logic & 50\,MHz clock, active-high reset \\
+\sig{uart\_rx\_i} & in & std\_logic & Serial input from robot controller \\
+\sig{uart\_tx\_o} & out & std\_logic & Serial output to robot controller \\
+\sig{uart\_tx\_en\_o} & out & std\_logic & RS485 (MAX485) driver enable \\
+\sig{uart\_rx\_busy\_o}, \sig{uart\_tx\_busy\_o}, \sig{uart\_framing\_err\_o} & out & std\_logic & UART status \\
+\sig{sys\_state\_o}, \sig{active\_seq\_o}, \sig{error\_code\_o}, \sig{tool\_flags\_o} & out & 8 bit & Parallel status/debug outputs \\
+\sig{i2c\_scl\_o} & out & std\_logic & I\textsuperscript{2}C clock to the TC \\
+\sig{i2c\_sda\_i} & in & std\_logic & Sampled SDA bus level \\
+\sig{i2c\_sda\_drive\_o} & out & std\_logic & \texttt{'0'} pulls SDA low, \texttt{'1'} releases \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The top level is purely structural, with three direct children:
+
+\begin{lstlisting}
+base_unit_top
+ |- input_frontend_inst      : bu_input_frontend
+ |   |- uart_rx_inst         : uart_rx
+ |   |- decoder_inst         : bu_input_decoder
+ |- sequence_controller_inst : bu_sequence_controller
+ |   |- eeprom_inst          : eeprom_controller
+ |   |- encoder_inst         : bu_frame_encoder
+ |   |- i2c_tx_inst          : bu_i2c_tx  (addr 0x42, CLK_DIV 250)
+ |- output_frontend_inst     : bu_output_frontend
+     |- uart_tx_inst         : uart_tx
+\end{lstlisting}
+
+Of the decoder outputs, only \sig{cmd\_start}, \sig{cmd\_stop},
+\sig{cmd\_pause}, \sig{cmd\_resume}, \sig{cmd\_status\_req} and
+\sig{seq\_id} are consumed by the sequence controller. The validity
+group (\sig{frame\_valid}, \sig{crc\_ok}, \sig{cmd\_valid},
+\sig{ack\_required}, \sig{nack\_required}, \ldots) and
+\sig{cmd\_reset\_error} are wired to internal signals that are not
+further connected; decoder-level errors therefore currently do not
+generate a NACK on the wire (a known limitation, see
+Section~\ref{sec:bu-known-limits}).
+
+\section{Input Side: UART Receiver and Input Decoder}
+
+The input side of the Base Unit receives commands from the robot
+controller through the UART/RS485 input line, decodes them, checks
+their validity and forwards command signals to the sequence controller.
+Path: \texttt{uart\_rx} $\rightarrow$
+\texttt{rx\_data/rx\_valid} $\rightarrow$ \texttt{bu\_input\_decoder}
+$\rightarrow$ command pulses.
+
+\subsection{\entity{uart\_rx}}
+
+\textbf{File:} \filepath{base\_unit/src/uart\_rx.vhd}.
+8N1 UART receiver with generics \sig{CLOCK\_FREQ\_HZ} and
+\sig{BAUD\_RATE}; derived constants
+$\text{C\_CLKS\_PER\_BIT} = 50\,\text{MHz}/115200 = 434$ and
+C\_HALF\_BIT $= 217$. The asynchronous RX line passes through a
+two-flip-flop synchronizer. FSM states:
+\begin{itemize}[nosep]
+  \item \sig{S\_IDLE}: wait for the synchronized line to go low (start
+        bit);
+  \item \sig{S\_START\_BIT}: re-sample at half a bit period, reject
+        noise/false starts if the line has returned high;
+  \item \sig{S\_DATA\_BITS}: sample once per bit period, LSB first;
+  \item \sig{S\_STOP\_BIT}: if the stop bit is \texttt{'1'} the byte is
+        presented on \sig{rx\_data\_o} with a one-clock
+        \sig{rx\_valid\_o} pulse, otherwise \sig{framing\_error\_o}
+        pulses and no data is emitted.
+\end{itemize}
+Outputs: \sig{rx\_data\_o} (received byte), \sig{rx\_valid\_o} (one-clock
+pulse when the byte is ready), \sig{framing\_error\_o} (byte corrupted),
+\sig{busy\_o} (receiving in progress). There is no oversampling/majority
+vote and no RX FIFO.
+
+\subsection{\entity{bu\_input\_decoder}}
+
+\textbf{File:} \filepath{base\_unit/src/bu\_input\_decoder.vhd}.
+Byte-stream frame parser for the format
+\texttt{[SOF][LENGTH][COMMAND][PAYLOAD][CRC-8]}. FSM:
+\sig{S\_WAIT\_SOF} $\rightarrow$ \sig{S\_GET\_LENGTH} $\rightarrow$
+\sig{S\_GET\_COMMAND} $\rightarrow$ (\sig{S\_GET\_PAYLOAD})
+$\rightarrow$ \sig{S\_GET\_CRC}, advancing one state per
+\sig{rx\_valid\_i} pulse. C\_MAX\_LENGTH = 2, so LENGTH = 0 or
+LENGTH > 2 is rejected immediately with error \texttt{0x01} and a NACK
+request. The helper function \sig{command\_and\_length\_valid} enforces
+the command/length pairing of Section~\ref{sec:rccommands}.
+
+In \sig{S\_GET\_CRC} the received CRC is compared with the computed
+value; \sig{frame\_valid\_o} always pulses, \sig{crc\_ok\_o} and
+\sig{cmd\_valid\_o} are set accordingly. On failure the decoder emits
+error \texttt{0x06} (bad CRC takes priority) or \texttt{0x01} together
+with \sig{nack\_required\_o}; on success it emits \texttt{0x00}, the
+matching one-clock command strobe
+(\sig{cmd\_start\_o} \ldots \sig{cmd\_reset\_error\_o}),
+\sig{ack\_required\_o} for START/STOP/PAUSE/RESUME/RESET\_ERROR or
+\sig{status\_required\_o} for STATUS\_REQ, and latches
+\sig{seq\_id\_o} from the payload for START. A UART framing error has
+highest priority: it forces error \texttt{0x04} (communication error),
+pulses \sig{nack\_required\_o} and resets the FSM. All strobes are
+strictly one-clock pulses.
+
+\paragraph{Decoder outputs (interface to the rest of the BU)}
+\begin{center}
+\begin{tabular}{@{}llp{8.5cm}@{}}
+\toprule
+\textbf{Signal} & \textbf{Type} & \textbf{Meaning} \\
+\midrule
+\sig{frame\_valid} & binary & Incoming frame has correct structure \\
+\sig{crc\_ok} & binary & CRC-8 check passed \\
+\sig{cmd\_valid} & binary & Command byte is known and supported \\
+\sig{cmd\_type} & 8-bit & Decoded command \\
+\sig{seq\_id} & 8-bit & Sequence number (only for START) \\
+\sig{error\_code} & 8-bit & Error reason \\
+\sig{ack\_required} & binary & Output encoder should send ACK \\
+\sig{nack\_required} & binary & Output encoder should send NACK + error \\
+\sig{status\_required} & binary & Output encoder should send status \\
+\sig{cmd\_start} \ldots \sig{cmd\_reset\_error} & binary & One-clock command pulses \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{\entity{bu\_input\_frontend}}
+
+\textbf{File:} \filepath{base\_unit/src/bu\_input\_frontend.vhd}.
+Wrapper for the full input side connecting
+\entity{uart\_rx} $\rightarrow$ \entity{bu\_input\_decoder}, so that the
+top level does not need to manually route UART bytes into the decoder.
+It receives bytes from the raw UART pin, decodes commands and outputs
+the command signals; both generics are forwarded to \entity{uart\_rx},
+whose busy and framing-error flags are exported. No additional logic.
+
+\section{Sequence Controller and EEPROM}
+
+\subsection{\entity{bu\_sequence\_controller}}
+
+\textbf{File:} \filepath{base\_unit/src/bu\_sequence\_controller.vhd}.
+The execution engine of the Base Unit. Generics:
+\sig{TC\_I2C\_ADDRESS} (default \texttt{"1000010"} = 0x42, must match
+the Tool Controller) and \sig{I2C\_CLK\_DIV} (default 250). It
+instantiates \entity{eeprom\_controller}, \entity{bu\_frame\_encoder}
+and \entity{bu\_i2c\_tx} (write-only, \sig{rw\_i} = '0').
+
+FSM states: \sig{S\_IDLE}, \sig{S\_FETCH}, \sig{S\_FETCH\_WAIT},
+\sig{S\_ENCODE\_WAIT}, \sig{S\_I2C\_START}, \sig{S\_I2C\_WAIT},
+\sig{S\_SEQ\_DONE}, \sig{S\_SEQ\_ERROR}, \sig{S\_SEQ\_INVALID\_ID}.
+
+\paragraph{Command behaviour}
+\begin{description}[style=nextline]
+  \item[START] The sequence controller stores
+    \sig{active\_seq} = \sig{seq\_id}, sets \sig{sys\_state} =
+    \texttt{0x01} (Running) and starts the EEPROM read using
+    \sig{seq\_id} as the start address (the sequence ID \emph{is} the
+    EEPROM address of the first instruction). Each iteration fetches
+    one 16-bit instruction word, encodes it into a TC frame and
+    transmits it over I\textsuperscript{2}C -- strictly one instruction
+    in flight at a time; the program counter increments after each
+    completed transfer.
+  \item[Terminator] A word of \texttt{0x0000} ends the sequence. On the
+    \emph{very first} fetch it means the sequence ID was never
+    programmed: \sig{sys\_state} = \texttt{0x04} (Error),
+    \sig{error\_code} = \texttt{0x02} (Invalid Sequence ID) and a NACK
+    is requested. After at least one executed instruction it is the
+    normal end: \sig{sys\_state} = \texttt{0x03} (Finished) and an ACK
+    is requested.
+  \item[STOP] Forces \sig{sys\_state} = \texttt{0x00}, sends ACK,
+    returns to \sig{S\_IDLE}.
+  \item[PAUSE] Only accepted while a sequence is active (ignored in
+    idle): sets \sig{sys\_state} = \texttt{0x02} and ACKs (status flag
+    only -- the FSM itself is not halted; documented limitation).
+  \item[RESUME] Sets \sig{sys\_state} = \texttt{0x01} and ACKs.
+  \item[STATUS\_REQ] Directly pulses \sig{send\_status\_o},
+    independent of the FSM.
+\end{description}
+
+\paragraph{Error paths} \sig{unknown\_op} from the frame encoder sets
+error \texttt{0x03} (sequence execution error); an I\textsuperscript{2}C
+ACK error sets \texttt{0x04} (communication error BU--TC). Both enter
+\sig{S\_SEQ\_ERROR}, set \sig{sys\_state} = \texttt{0x04}, pulse
+\sig{send\_nack\_o} and copy the error code into \sig{nack\_error\_o}.
+
+\subsection{\entity{eeprom\_controller} and \entity{eeprom\_pkg}}
+
+\textbf{Files:} \filepath{base\_unit/src/eeprom\_controller.vhd},
+\filepath{base\_unit/src/eeprom\_pkg.vhd}.
+
+The EEPROM controller is a behavioural stand-in for the real external
+EEPROM: an inferred synchronous 256\,$\times$\,16-bit ROM. One clock
+after \sig{start\_read} = '1', \sig{data\_out} holds the addressed word
+and \sig{data\_valid} is high for that clock. There is no write port
+and no external serial interface. Sequences are stored as 16-bit
+instruction words (Section~\ref{sec:frameencoding}).
+
+Preloaded contents:
+
+\begin{center}
+\begin{tabular}{@{}llp{7cm}@{}}
+\toprule
+\textbf{Address} & \textbf{Word} & \textbf{Decodes to} \\
+\midrule
+0 & 0x0101 & (opcode 0x01 -- not in the TC command set; would trigger \sig{unknown\_op}) \\
+1 & 0x1000 & MOTOR\_SET\_SPEED motor 0, speed 0 \\
+3 & 0x1005 & MOTOR\_SET\_SPEED motor 0, speed 5 \\
+4 & 0x2001 & DOUT\_SET bitmask 0x01 \\
+5 & 0x1103 & MOTOR\_STOP (see nibble-packing note below) \\
+others & 0x0000 & Terminator \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The demonstration sequence therefore starts at address 3:
+set motor 0 speed, set digital output 0, stop motor, terminate.
+Note: the source carries the comment \emph{``check nibble packing
+against bu\_frame\_encoder's mapping''} on the \texttt{0x1103} entry --
+per the encoder's mapping it decodes to MOTOR\_STOP with
+\sig{motor\_id} = 0 (param2 = 3 unused), whereas the integration
+testbench comment describes it as ``MOTOR\_STOP motor 1''.
+
+\entity{eeprom\_pkg} declares \sig{EEPROM\_ADDR\_WIDTH} = 8,
+\sig{EEPROM\_DATA\_WIDTH} = 16 and \sig{MAX\_INSTRUCTIONS} = 100
+(matching the customer requirement of min.\ 100 instructions). It is
+currently not referenced by any module (the controller hard-codes the
+same widths).
+
+\entity{sequence\_fetch} (\filepath{src/sequence\_fetch.vhd}) is an
+unfinished placeholder program-counter module that is not instantiated
+anywhere; it has been superseded by the program counter inside
+\entity{bu\_sequence\_controller} and is kept only as dead code.
+
+\section{Frame Encoder: \entity{bu\_frame\_encoder}}
+\label{sec:frameencoding}
+
+\textbf{File:} \filepath{base\_unit/src/bu\_frame\_encoder.vhd}.
+The frame encoder and decoder form the protocol layer between the
+EEPROM sequence storage and the I\textsuperscript{2}C physical layer
+(documented in \filepath{docs/frame encoding decoding.docx} and
+\filepath{tool\_controller/docs/frame\_encoding\_decoding.pdf}). They
+are mirror images of each other; neither has any knowledge of the
+I\textsuperscript{2}C physical layer beneath or the command-execution
+logic above.
+
+\paragraph{16-bit EEPROM instruction word}
+\begin{center}
+\begin{tabular}{@{}llp{8cm}@{}}
+\toprule
+\textbf{Bits} & \textbf{Field} & \textbf{Description} \\
+\midrule
+{}[15:8] & opcode & TC command byte (Section~\ref{sec:tccommands}) \\
+{}[7:4]  & param1 & First payload value, 4-bit (0--15) \\
+{}[3:0]  & param2 & Second payload value, 4-bit (0--15) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The 4-bit parameter range is sufficient for all TC commands except
+DOUT\_SET, which concatenates both parameters to form the required
+8-bit bitmask (\texttt{param1 \& param2}). With this approach every
+instruction fits into one 16-bit EEPROM word.
+
+\paragraph{Operation} When \sig{encode\_i} is pulsed, the encoder
+extracts the opcode and parameters, selects the required frame length,
+calculates the CRC-8, and writes the complete frame to
+\sig{frame\_data\_o} (type \sig{frame\_t}, an 8-byte array declared in
+the shared package \entity{i2c\_pkg}). One clock after \sig{encode\_i},
+\sig{frame\_data\_o}/\sig{frame\_len\_o} are valid and
+\sig{frame\_ready\_o} pulses simultaneously. Unknown opcodes pulse
+\sig{unknown\_op\_o} and produce no frame. Emitted frames:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Opcode} & \textbf{Frame} & \textbf{Total bytes} \\
+\midrule
+0x10 MOTOR\_SET\_SPEED & \texttt{AA 03 10 motor speed CRC} & 6 \\
+0x11 MOTOR\_STOP       & \texttt{AA 02 11 motor CRC} & 5 \\
+0x12 MOTOR\_STOP\_ALL  & \texttt{AA 01 12 CRC} & 4 \\
+0x20 DOUT\_SET         & \texttt{AA 02 20 bitmask CRC} & 5 \\
+0x21 DOUT\_SET\_PIN    & \texttt{AA 03 21 pin value CRC} & 6 \\
+0x30 DIN\_READ         & \texttt{AA 01 30 CRC} & 4 \\
+0x40 ADC\_READ         & \texttt{AA 02 40 channel CRC} & 5 \\
+0x50/0x51/0x52         & \texttt{AA 01 op CRC} & 4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{I\texorpdfstring{\textsuperscript{2}}{2}C Master: \entity{bu\_i2c\_tx} and \entity{bu\_i2c\_rx}}
+\label{sec:bui2c}
+
+\textbf{Files:} \filepath{base\_unit/src/bu\_i2c\_tx.vhd} (which also
+declares the shared package \entity{i2c\_pkg} with
+\sig{frame\_t = array (0 to 7) of std\_logic\_vector(7 downto 0)}),
+\filepath{base\_unit/src/bu\_i2c\_rx.vhd}.
+The complete I\textsuperscript{2}C design rationale is documented in
+Chapter~\ref{ch:i2c}.
+
+\subsection{\entity{bu\_i2c\_tx} (controller write)}
+
+Generic \sig{CLK\_DIV} (default 250) sets the number of system clocks
+per SCL half-period:
+\[
+  f_{\mathrm{SCL}} = \frac{f_{\mathrm{clk}}}{2\cdot \mathrm{CLK\_DIV}}
+  \qquad\Rightarrow\qquad
+  \frac{50\,\mathrm{MHz}}{2 \cdot 250} = 100\,\mathrm{kHz}
+  \ \text{(I\textsuperscript{2}C standard mode).}
+\]
+The caller loads \sig{frame\_data\_i}/\sig{frame\_len\_i} and pulses
+\sig{start\_i}; the inputs are latched internally so they need not stay
+stable. The single FSM (states \sig{S\_IDLE}, \sig{S\_START\_HIGH/LOW},
+\sig{S\_BIT\_LOW/HIGH}, \sig{S\_ACK\_LOW/HIGH}, \sig{S\_STOP\_LOW/HIGH},
+\sig{S\_STOP\_RELEASE}, \sig{S\_DONE}) generates START (SDA falls while
+SCL is high), sends the address byte (\sig{address\_i} \& R/W), shifts
+each byte out MSB first, samples the target's ACK at the end of the
+SCL-high half-period, and
+finishes with STOP (SDA rises while SCL is high) and a one-clock
+\sig{done\_o}. Any NACK pulses \sig{ack\_error\_o} and cleanly
+terminates the transfer with an immediate STOP. Separate low/high
+states guarantee that SDA never changes while SCL is high. SDA is
+driven open-drain (\texttt{'0'} = pull low, \texttt{'1'} = release);
+there is no clock stretching and no multi-master arbitration
+(single-master system by design).
+
+\subsection{\entity{bu\_i2c\_rx} (controller read)}
+
+Same timing and conventions, with an additional generic
+\sig{MAX\_BYTES} (default 8) and a port \sig{read\_len\_i} selecting
+how many bytes to read; on \sig{start\_i} it sends the address
+with R/W = 1, samples each response bit MSB first, presents each
+completed byte on \sig{rx\_data\_o} with a \sig{rx\_valid\_o} pulse,
+ACKs every byte except the last (which it NACKs to tell the target to
+stop), then generates STOP. Note: \entity{bu\_i2c\_rx} is currently
+\emph{not} instantiated in \entity{base\_unit\_top} -- the Base Unit
+only writes to the Tool Controller; the module is exercised by
+\entity{tb\_bu\_tc\_i2c\_link} (see Section~\ref{sec:bu-known-limits}).
+
+\section{Output Side: \entity{bu\_output\_frontend} and \entity{uart\_tx}}
+
+\textbf{Files:} \filepath{base\_unit/src/bu\_output\_frontend.vhd},
+\filepath{base\_unit/src/uart\_tx.vhd}. Response path:
+\entity{bu\_sequence\_controller} $\rightarrow$
+\entity{bu\_output\_frontend} $\rightarrow$ \entity{uart\_tx}
+$\rightarrow$ robot controller.
+
+\entity{bu\_output\_frontend} is a thin wrapper that instantiates
+\entity{uart\_tx} and maps the port names to the BU naming convention:
+requests \sig{send\_ack\_i}, \sig{send\_nack\_i}, \sig{send\_status\_i};
+status bytes \sig{sys\_state\_i}, \sig{active\_seq\_i},
+\sig{error\_code\_i}, \sig{tool\_flags\_i}, \sig{nack\_error\_i};
+outputs \sig{uart\_tx\_o}, \sig{tx\_en\_o} (MAX485 driver enable),
+\sig{tx\_busy\_o}.
+
+\entity{uart\_tx} both builds the response frame and serialises it,
+using \textbf{two cooperating FSMs} joined by a
+\sig{byte\_ready}/\sig{byte\_ack} handshake (as documented in
+\filepath{UART\_notes.pdf}):
+
+\begin{itemize}
+  \item \textbf{Frame-level FSM (FSM1):}
+    \sig{F\_IDLE} $\rightarrow$ \sig{F\_LOAD} $\rightarrow$
+    \sig{F\_PREPARE\_BYTE} $\rightarrow$ \sig{F\_SEND\_BYTE}
+    $\rightarrow$ \sig{F\_WAIT\_ACK} $\rightarrow$ \sig{F\_NEXT\_BYTE}
+    $\rightarrow$ \ldots{} It builds the specific ACK, NACK and STATUS
+    frames (request priority STATUS > NACK > ACK), computes the CRC and
+    walks through the frame byte by byte, handing each byte to the
+    bit-level FSM: FSM1 asserts \sig{byte\_ready}, waits for
+    \sig{byte\_ack} = 1, drops \sig{byte\_ready}, waits for
+    \sig{byte\_ack} to return to 0, increments \sig{byte\_idx} and
+    loops until all \sig{frame\_len} bytes are sent. The interlocked
+    handshake prevents both FSMs from disagreeing about whether a byte
+    transfer is in progress.
+  \item \textbf{Bit-level FSM (FSM2):}
+    \sig{B\_IDLE} $\rightarrow$ \sig{B\_START} (line low for one bit
+    period = 434 clocks) $\rightarrow$ \sig{B\_DATA} (8 bits, LSB
+    first) $\rightarrow$ \sig{B\_STOP} (line high) $\rightarrow$
+    \sig{B\_ACK\_RELEASE}, i.e.\ classic 8N1 timing at 115200 baud.
+\end{itemize}
+
+Frame lengths: ACK 4 bytes, NACK 5 bytes, STATUS 8 bytes
+(Section~\ref{sec:rccommands}). \sig{tx\_pin} idles high;
+\sig{tx\_busy} is high unless both FSMs are idle; \sig{tx\_en} (RS485
+driver enable) is high whenever the bit FSM is transmitting -- it
+de-asserts briefly between bytes of the same frame. The bit timing is
+the hard constant CLKS\_PER\_BIT = 434 (it does not follow the
+top-level \sig{BAUD\_RATE} generic).
+
+\section{End-to-End Example Walkthrough}
+
+From \filepath{UART\_notes.pdf}: the robot controller sends a START
+frame for sequence 1 to the BU: \texttt{AA 02 01 01 C4}
+(SOF, length = 2, START, seq ID 1, CRC). The raw serial signal enters
+through \sig{uart\_rx\_i}; \entity{uart\_rx} reconstructs the bytes and
+pulses \sig{rx\_valid} per byte. The input decoder checks SOF, length,
+command and CRC; since the frame is valid its output is
+\sig{cmd\_start\_o} = 1, \sig{seq\_id\_o} = 0x01,
+\sig{frame\_valid\_o} = \sig{crc\_ok\_o} = \sig{cmd\_valid\_o} = 1,
+\sig{ack\_required\_o} = 1. The sequence controller uses the sequence
+ID as the EEPROM address, starts the EEPROM read, updates the system
+state and (after the sequence completes) triggers the output side:
+\entity{bu\_output\_frontend} $\rightarrow$ \entity{uart\_tx}
+$\rightarrow$ robot controller. On a CRC error the decoder instead
+reports \sig{crc\_ok\_o} = 0, error code \texttt{0x06} and requests a
+NACK.
+
+\section{Known Limitations of the Current Base Unit}
+\label{sec:bu-known-limits}
+
+These properties of the implementation are documented here for
+completeness (they were identified during review of the sources):
+
+\begin{itemize}
+  \item Decoder-level protocol errors (CRC/invalid command) request a
+        NACK, but the corresponding decoder outputs are not connected
+        to the output frontend in \entity{base\_unit\_top}; only
+        sequence-controller-level events generate UART responses.
+  \item \entity{bu\_i2c\_rx} is not instantiated in the top level: the
+        BU currently only writes to the TC and never reads responses
+        back, so \sig{tool\_flags\_o} is never populated from the TC
+        (it is only cleared on reset).
+  \item PAUSE only changes the status flag; the running sequence FSM is
+        not actually halted.
+  \item \entity{uart\_tx} uses a hard-coded 434 clocks/bit rather than
+        the \sig{BAUD\_RATE} generic.
+  \item \sig{cmd\_reset\_error} is decoded but not consumed.
+\end{itemize}
+
+% =====================================================================
+\chapter{Base Unit \texorpdfstring{$\leftrightarrow$}{<->} Tool Controller I\texorpdfstring{\textsuperscript{2}}{2}C Communication}
+% =====================================================================
+\label{ch:i2c}
+
+This chapter reproduces the I\textsuperscript{2}C interface
+documentation (\filepath{esdr/docs/eeprom.docx} /
+\filepath{base\_unit/docs/i2c\_documentation.pdf}, author: Bozhidar
+Bozhikov).
+
+\section{Overview}
+
+The Base Unit (BU) and Tool Controller (TC) communicate over a two-wire
+I\textsuperscript{2}C bus consisting of SDA (serial data) and SCL
+(serial clock). The BU is the I\textsuperscript{2}C \emph{controller}
+and the TC is the I\textsuperscript{2}C \emph{peripheral}. The
+implementation follows the NXP I\textsuperscript{2}C-bus specification
+UM10204 (a copy is stored at \filepath{esdr/docs/UM10204.pdf}).
+
+I\textsuperscript{2}C was chosen because it is a well-defined industry
+standard for short-distance inter-IC communication, uses only two
+wires, supports addressing (multiple devices on one bus, although not
+needed here), and has clear electrical and timing specifications. For a
+tool controller connected at the robot flange with short cable runs,
+Standard-mode 100\,kHz is more than sufficient and keeps the
+implementation straightforward.
+
+\section{Physical Layer}
+
+Both SDA and SCL are open-drain lines: devices never actively drive the
+line high; they either pull it low or release it, and an external
+pull-up resistor holds the line high otherwise. The interface
+document describes this with the tri-state model
+\begin{lstlisting}[style=vhdlstyle]
+sda_io <= '0' when sda_drive = '0' else 'Z';
+\end{lstlisting}
+In the implemented design the I\textsuperscript{2}C entities never
+drive a bidirectional pin directly -- each outputs a drive-enable
+signal (\texttt{'0'} = pull low, \texttt{'1'} = release), and the bus
+level is resolved outside the entities as a wired-AND of all drivers:
+\entity{tool\_controller\_top} merges its two internal drivers
+(\sig{i2c\_sda\_drive\_o <= rx\_sda\_drive and tx\_sda\_drive}),
+\entity{base\_unit\_top} simply forwards its single driver, and the
+testbenches/co-simulation harnesses combine both sides
+(\sig{sda\_bus <= bu\_sda\_drive and tc\_sda\_drive}).
+
+The BU always generates SCL for every transaction in both directions.
+The TC never generates SCL: when receiving it samples SDA on SCL rising
+edges, when transmitting it places each bit on SDA between SCL falling
+and rising edges and waits for the BU to clock it. This single-master
+architecture avoids bus arbitration (NXP section 3.1.8), which would
+add significant complexity for no benefit in this system.
+
+\section{Communication Layer}
+
+\begin{description}
+  \item[Write (BU sends command to TC):]
+    BU: START -- address + R/W=0 -- data bytes -- STOP.\quad
+    TC: ACKs the address and each data byte.
+  \item[Read (BU reads response from TC):]
+    BU: START -- address + R/W=1 -- ACK each byte -- NACK last byte --
+    STOP.\quad TC: ACKs the address, drives SDA with the response
+    bytes.
+\end{description}
+
+The I\textsuperscript{2}C layer is split into \textbf{four independent
+entities}, each responsible for exactly one direction of one
+transaction type. None of them know the frame format
+\texttt{[SOF][LENGTH][CMD][PAYLOAD][CRC-8]} -- they are pure physical
+layer components:
+
+\begin{center}
+\begin{tabular}{@{}llp{8cm}@{}}
+\toprule
+\textbf{Entity} & \textbf{Side} & \textbf{Role} \\
+\midrule
+\entity{bu\_i2c\_tx} & BU & Controller write: generates SCL/START/STOP, sends address + frame bytes, reads ACKs. Single FSM handling both byte and bit sequencing. \\
+\entity{bu\_i2c\_rx} & BU & Controller read: still generates SCL, releases SDA during data, samples bits, ACKs each byte and NACKs the last. \\
+\entity{tc\_i2c\_rx} & TC & Target receive: detects START/STOP, matches the 7-bit address generic, samples SDA on SCL rising edges, drives ACK slots. Byte-stream output \sig{rx\_valid\_o}/\sig{rx\_data\_o}. \\
+\entity{tc\_i2c\_tx} & TC & Target transmit: detects the address byte with R/W=1, drives SDA while SCL is low, releases SDA during the ACK slot for the BU to ACK/NACK. Never generates SCL. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{START/STOP Conditions and ACK/NACK}
+
+Per NXP section 3.1.3, START is SDA falling while SCL is high and STOP
+is SDA rising while SCL is high; the BU bit FSM sequences these with
+dedicated states and the TC detects them by edge detection on both
+lines. Per section 3.1.9, after each 8-bit byte the transmitter
+releases SDA and the receiver pulls it low to acknowledge; a high SDA
+during the ACK slot means NACK. In a write the TC ACKs each byte
+(\entity{tc\_i2c\_rx} ACK states) and the BU samples the ACK at the end
+of the SCL-high half-period. In a read the BU ACKs each TC byte
+(\entity{bu\_i2c\_rx}) and the TC samples it
+(\entity{tc\_i2c\_tx}). If the BU receives a NACK at any point, it sets
+\sig{ack\_error\_o} and generates a STOP immediately to cleanly
+terminate the transaction.
+
+\section{Addressing}
+
+The TC I\textsuperscript{2}C address is \texttt{0x42} (7-bit
+\texttt{1000010}), set via the \sig{I2C\_ADDRESS} generic in
+\entity{tc\_i2c\_rx} and \entity{tc\_i2c\_tx}. The BU entities take the
+address as a runtime port (\sig{address\_i}) so the same BU entity can
+address the TC. \entity{tc\_i2c\_rx} accepts only \emph{write}
+transactions (address byte \texttt{0x84}) and \entity{tc\_i2c\_tx} only
+\emph{read} transactions (address byte \texttt{0x85}, and only when a
+response frame with non-zero length is pending); anything else is
+ignored until the next START/STOP.
+
+% =====================================================================
+\chapter{Tool Controller Design}
+% =====================================================================
+\label{ch:toolcontroller}
+
+The Tool Controller is implemented in
+\filepath{esdr/tool\_controller/src/}. An early single-file design
+sketch is preserved in \filepath{tool\_controller/docs/tc\_sketch.vhd}
+(not compilable; kept for documentation -- it already fixes the opcode
+and response-code constants that the final modules implement).
+
+\section{Top Level: \entity{tool\_controller\_top}}
+
+\textbf{File:} \filepath{tool\_controller/src/tool\_controller\_top.vhd}
+
+\paragraph{Generic} \sig{I2C\_ADDRESS} : std\_logic\_vector(6 downto 0)
+:= \texttt{"1000010"} (0x42).
+
+\paragraph{Ports}
+\begin{center}
+\small
+\begin{tabular}{@{}lllp{6.2cm}@{}}
+\toprule
+\textbf{Port} & \textbf{Dir} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\sig{clk\_i} & in & std\_logic & System clock \\
+\sig{rst\_n\_i} & in & std\_logic & Active-low reset \\
+\sig{i2c\_scl\_i}, \sig{i2c\_sda\_i} & in & std\_logic & I\textsuperscript{2}C bus inputs \\
+\sig{i2c\_sda\_drive\_o} & out & std\_logic & Open-drain SDA drive ('0' pulls low) \\
+\sig{dig\_in\_i} & in & 8 bit & 8 digital inputs \\
+\sig{dig\_out\_o} & out & 8 bit & 8 digital outputs \\
+\sig{analog\_in\_i} & in & real\_vector(3 downto 0) & 4 analog inputs (volts, $\pm$15\,V) \\
+\sig{pwm1\_a/b/c\_o} & out & std\_logic & Motor 0, 3-phase PWM \\
+\sig{pwm2\_a/b/c\_o} & out & std\_logic & Motor 1, 3-phase PWM \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The top level instantiates six submodules and contains no FSM of its
+own; the processing chain is:
+
+\begin{lstlisting}
+i2c bus -> tc_i2c_rx -> tc_frame_decoder -> tc_cmd_executor
+        -> tc_io_block (DIO / ADC / 2x BLDC)
+        -> tc_response_encoder -> tc_i2c_tx -> i2c bus
+\end{lstlisting}
+
+Top-level glue logic (six concurrent assignments, summarized in four
+groups):
+\begin{itemize}
+  \item Open-drain merge:
+        \sig{i2c\_sda\_drive\_o <= rx\_sda\_drive and tx\_sda\_drive}
+        -- either the receiver (ACK bits) or the transmitter (data
+        bits) may pull SDA low.
+  \item The executor is only triggered when the decoder reports both a
+        valid command and a good CRC:
+        \sig{executor\_cmd\_valid <= decoder\_cmd\_valid and decoder\_crc\_ok}.
+  \item NACK merge: \sig{response\_nack <= decoder\_nack or executor\_nack};
+        the error code multiplexes to the decoder's code when the
+        decoder raised the NACK, otherwise to the executor's.
+  \item The response DATA byte is selected from the last decoded
+        opcode: \texttt{0x30} $\rightarrow$ digital inputs,
+        \texttt{0x40} $\rightarrow$ ADC data,
+        \texttt{0x50} $\rightarrow$ status byte.
+\end{itemize}
+
+The frame decoder uses an active-high reset and is fed
+\sig{not rst\_n\_i}; the receiver's \sig{error\_o} is deliberately not
+routed into the decoder (\sig{rx\_error\_i} is tied to '0'), so the
+communication-error code \texttt{0x04} is unreachable in the integrated
+design.
+
+\section{\entity{tc\_i2c\_rx} -- I\texorpdfstring{\textsuperscript{2}}{2}C Target Receiver}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_i2c\_rx.vhd}.
+Oversamples SCL/SDA with the system clock, keeping previous-value
+registers to derive SCL rise/fall and START/STOP events (START and STOP
+are checked before the FSM case, so a repeated START restarts address
+reception anywhere and a STOP always returns to idle). Ten states:
+\sig{S\_IDLE}, \sig{S\_ADDR\_BITS}, \sig{S\_ADDR\_ACK\_WAIT\_LOW},
+\sig{S\_ADDR\_ACK\_LOW}, \sig{S\_ADDR\_ACK\_HIGH}, \sig{S\_DATA\_BITS},
+\sig{S\_DATA\_ACK\_WAIT\_LOW}, \sig{S\_DATA\_ACK\_LOW},
+\sig{S\_DATA\_ACK\_HIGH}, \sig{S\_IGNORE}. Address bits are captured
+MSB first; only write transactions to the configured address are
+accepted (address byte \texttt{0x84}) -- anything else pulses
+\sig{error\_o} and parks in \sig{S\_IGNORE}. The
+\sig{ACK\_WAIT\_LOW} states ensure SDA is only changed after the SCL
+falling edge (SDA must not change while SCL is high). Each accepted
+data byte is published on \sig{rx\_data\_o} with a one-cycle
+\sig{rx\_valid\_o}; unlimited bytes can be streamed within one
+transaction and every data byte is unconditionally ACKed.
+
+\section{\entity{tc\_i2c\_tx} -- I\texorpdfstring{\textsuperscript{2}}{2}C Target Transmitter}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_i2c\_tx.vhd}.
+Same edge/START/STOP detection scheme. On every START it snapshots
+\sig{frame\_data\_i}/\sig{frame\_len\_i}, freezing the response for the
+whole transaction. It only answers \emph{read} transactions (address
+byte \texttt{0x85}) and only when \sig{frame\_len} > 0. Data bits are
+shifted MSB first; the shift advances on the SCL \emph{falling} edge so
+the controller has already sampled the bit. After 8 bits it samples the
+master's ACK/NACK: on ACK with bytes remaining it loads the next byte,
+otherwise it waits for STOP. \sig{ack\_error\_o} pulses if the master
+ACKed the last byte (missing terminating NACK) or NACKed early;
+\sig{done\_o} pulses on the STOP that ends a completed transfer (state
+\sig{S\_WAIT\_STOP}).
+
+\section{\entity{tc\_frame\_decoder}}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_frame\_decoder.vhd}.
+Byte-stream-to-command decoder for
+\texttt{[SOF 0xAA][LENGTH][CMD][PAYLOAD 0..2][CRC-8]} with
+C\_MAX\_LENGTH = 3. FSM: \sig{S\_WAIT\_SOF} (non-SOF bytes silently
+discarded) $\rightarrow$ \sig{S\_GET\_LENGTH} $\rightarrow$
+\sig{S\_GET\_CMD} $\rightarrow$ \sig{S\_GET\_PAYLOAD} $\rightarrow$
+\sig{S\_GET\_CRC}; the FSM resets to waiting on any error. LENGTH = 0
+or > 3 is rejected immediately (error \texttt{0x01}, NACK). In
+\sig{S\_GET\_CRC} the checksum and the opcode/length pairing
+(helper function \sig{cmd\_and\_length\_valid}, table in
+Section~\ref{sec:tccommands}) are checked: \sig{frame\_valid\_o} always
+pulses, \sig{crc\_ok\_o} on CRC match, \sig{cmd\_valid\_o} only when
+both are good. On success \sig{cmd\_o}/\sig{payload1\_o}/\sig{payload2\_o}
+are registered and exactly one of the ten one-hot \sig{cmd\_*} pulses
+fires, together with \sig{ack\_required\_o} (write-type commands) or
+\sig{data\_required\_o} (read-type commands: DIN\_READ, ADC\_READ,
+STATUS\_GET). CRC errors produce error \texttt{0x06} and
+\sig{nack\_required\_o}; \sig{rx\_error\_i} aborts with error
+\texttt{0x04}. All pulse outputs are strict one-shots.
+
+\section{\entity{tc\_cmd\_executor}}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_command\_executor.vhd}
+(note: the file name and entity name differ). A single-cycle, flat
+priority executor without an explicit FSM, holding the state
+\sig{reg\_dig\_out}, \sig{reg\_m0\_speed}, \sig{reg\_m1\_speed},
+\sig{estop} and \sig{fault}. Commands are only processed when
+\sig{cmd\_valid\_i} = '1'; all strobes/flags default low each clock.
+
+\textbf{Priority order} (highest first): ESTOP, RESET, latched-E-STOP
+guard, functional commands.
+
+\begin{itemize}
+  \item \textbf{ESTOP (0x51):} zeroes the digital-output and both
+        speed registers, asserts all three write strobes, latches
+        \sig{estop} = '1', ACKs. While E-STOP is latched, every other
+        command is rejected with NACK and error \texttt{0x07}.
+  \item \textbf{RESET (0x52):} clears the registers, clears
+        \sig{estop} and \sig{fault}, ACKs.
+  \item \textbf{MOTOR\_SET\_SPEED / MOTOR\_STOP:} accept only motor id
+        0 or 1; write the speed (or 0x00) to the selected register.
+        \textbf{MOTOR\_STOP\_ALL} zeroes both.
+  \item \textbf{DOUT\_SET:} copies the bitmask;
+        \textbf{DOUT\_SET\_PIN} validates pin $\leq$ 7 and value
+        $\in\{0,1\}$.
+  \item \textbf{ADC\_READ:} validates channel $\leq$ 3 and registers
+        \sig{adc\_channel\_o}; \textbf{DIN\_READ}/\textbf{STATUS\_GET}
+        pulse \sig{data\_required\_o}.
+\end{itemize}
+
+Any out-of-range argument (or \sig{cmd\_valid\_i} without a command
+line) produces a NACK with error \texttt{0x01} and \emph{latches}
+\sig{fault} = '1' (cleared only by a RESET command or a hardware
+reset). \sig{tool\_busy\_o} is high for the single cycle a command is
+processed.
+
+\section{\entity{tc\_io\_block}}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_io\_block.vhd}.
+The peripheral/actuator block. It re-registers the three command
+registers locally; the register process treats \emph{both}
+\sig{rst\_n\_i} = '0' and \sig{estop\_i} = '1' as an asynchronous
+clear, so asserting E-STOP drops all digital outputs and both motor
+speeds to zero independent of the clock -- a hardware safety path that
+duplicates the executor's logic. Contents:
+
+\begin{itemize}
+  \item Four \entity{ADC\_8\_bit} instances (one per analog channel) in
+        a generate loop; \sig{adc\_data\_o} is a combinational mux
+        selected by \sig{adc\_ch\_i}.
+  \item Two \entity{tc\_bldc\_driver} instances (motor 0
+        $\rightarrow$ \sig{pwm1\_*}, motor 1 $\rightarrow$
+        \sig{pwm2\_*}), both with the default PWM\_PERIOD of 1000
+        clocks.
+  \item \sig{dig\_out\_o} mirrors the output register;
+        \sig{dig\_in\_o} is a straight feed-through of
+        \sig{dig\_in\_i}.
+  \item The status byte of Section~\ref{sec:tcstatus} is assembled
+        bitwise (bits 0/1 hardwired to '1', bit 2 =
+        \sig{tool\_busy\_i}, bit 3 = motor active, bit 4 = IO active,
+        bit 6 = \sig{fault\_i}, bit 7 = \sig{estop\_i}).
+\end{itemize}
+
+\section{\entity{tc\_bldc\_driver} -- Brushless DC Motor Driver}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_bdcm\_driver.vhd}
+(note: file named \emph{bdcm}, entity named \entity{tc\_bldc\_driver}).
+Generic \sig{PWM\_PERIOD} (default 1000 system clocks per PWM period,
+i.e.\ 50\,kHz PWM at 50\,MHz).
+
+An open-loop three-phase sinusoidal commutation/PWM generator (no Hall
+inputs, no current control). A 16-entry sine lookup table
+(128, 176, 218, 246, 255, 246, 218, 176, 128, 79, 37, 9, 0, 9, 37, 79)
+is indexed by the top four bits of an 8-bit electrical angle
+accumulator; the three phase indices are offset by $+0$, $+5$ and $+11$
+entries modulo 16, approximating the $120^\circ$/$240^\circ$ phase
+shifts. Per-phase duty = $\mathrm{SINE}[\mathrm{idx}] \cdot
+\mathrm{PWM\_PERIOD} / 256$. The PWM counter free-runs; at each wrap
+the angle accumulator advances by the speed magnitude.
+
+\textbf{Speed encoding:} \sig{speed\_i(7)} is the direction bit
+(0 = forward/increment, 1 = reverse/decrement);
+\sig{speed\_i(6:0)} is the magnitude, which sets the \emph{electrical
+frequency} (not the amplitude -- the amplitude is always the full sine
+table). A speed of \texttt{0x00} or \texttt{0x80} means stopped: the
+angle is reset and all three PWM outputs are gated off. There is no
+dead-time generation and only high-side signals are produced.
+
+\section{\entity{ADC\_8\_bit} -- Analog-to-Digital Converter Model}
+
+\textbf{File:} \filepath{tool\_controller/src/ADC\_8\_bit.vhd}.
+A purely behavioural (non-synthesisable) bipolar 8-bit ADC model:
+input \sig{analog\_in} : real range $-15.0$ to $+15.0$ (volts), output
+\sig{digital\_out} : 8-bit two's complement. Scaling is 12.8 counts per
+volt (128 counts per 10\,V full scale), rounding to the nearest integer
+(VHDL \texttt{integer()} conversion) and saturating at $-128$/$+127$ at
+and beyond $\pm 10$\,V. The conversion is
+delayed by a fixed 25\,ns \sig{conversion\_time} to model latency;
+there is no clock or start/ready handshake. Mapping examples:
+0\,V $\rightarrow$ 0x00, $+5$\,V $\rightarrow$ 0x40,
+$-5$\,V $\rightarrow$ 0xC0, $+10$\,V $\rightarrow$ 0x7F,
+$-10$\,V $\rightarrow$ 0x80.
+
+\section{\entity{tc\_response\_encoder}}
+
+\textbf{File:} \filepath{tool\_controller/src/tc\_response\_encoder.vhd}.
+Builds the outgoing response frame for \entity{tc\_i2c\_tx}, with
+priority \textbf{NACK > DATA > ACK} (an error always wins over a
+pending read result). Response formats (CRC over
+LENGTH + code + payload):
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Response} & \textbf{Frame} & \textbf{Length} & \textbf{Note} \\
+\midrule
+ACK  & \texttt{AA 01 81 9B} & 4 & CRC constant 0x9B \\
+NACK & \texttt{AA 02 82 error\_code CRC} & 5 & \\
+DATA & \texttt{AA 02 83 data\_byte CRC} & 5 & DIN/ADC/STATUS data \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\sig{frame\_ready\_o} pulses for one clock when a frame is built;
+\sig{frame\_data\_o}/\sig{frame\_len\_o} are registers and \emph{hold}
+the last frame, which is what allows \entity{tc\_i2c\_tx} to latch it
+at a later START. The synchronous reset clears the frame length to 0,
+which also makes \entity{tc\_i2c\_tx} refuse to answer reads.
+
+\section{Implementation Notes}
+
+\begin{itemize}
+  \item The shared type \sig{frame\_t} comes from \entity{i2c\_pkg},
+        which is declared in \filepath{base\_unit/src/bu\_i2c\_tx.vhd};
+        this file must be analysed before the TC sources.
+  \item Reset polarity is inconsistent between modules:
+        \entity{tc\_frame\_decoder} uses an active-high reset (inverted
+        at the top level); everything else is active-low. The response
+        encoder's reset is synchronous, the executor's and IO block's
+        are asynchronous.
+  \item The CRC-8 function is duplicated as a local function in the
+        decoder and response encoder rather than factored into a
+        package.
+  \item There is no dedicated testbench for \entity{tc\_i2c\_tx}; it is
+        exercised through \entity{tb\_tool\_controller\_top} and
+        \entity{tb\_bu\_tc\_i2c\_link}.
+\end{itemize}
+
+% =====================================================================
+\chapter{Test, Verification and Validation}
+% =====================================================================
+\label{ch:testvalidation}
+
+The test material lives in three places: the Base Unit testbenches
+(\filepath{base\_unit/tb/}), the Tool Controller testbenches
+(\filepath{tool\_controller/tb/}, with waveform screenshots under
+\filepath{tb/tb\_pictures/}), and the validation documentation in
+\filepath{test\_validation/docs/} (``documentation tb base unit.docx'').
+The \filepath{test\_validation/simulations/} and
+\filepath{test\_validation/test\_cases/} folders are currently empty
+placeholders.
+
+\section{Base Unit Testbenches}
+
+\subsection{\entity{tb\_bu\_input\_decoder}}
+Verifies the BU input decoder by driving bytes directly (no UART) and
+simulating START, STOP and framing-error scenarios. The waveform
+confirms that the decoder correctly recognizes command types and
+activates the expected output signals (\sig{cmd\_start\_o},
+\sig{cmd\_stop\_o}, \sig{error\_code\_o}). Evaluation is
+waveform-based (no self-checking asserts).
+
+\subsection{\entity{tb\_bu\_input\_frontend}}
+Exercises the full UART-receive + decode chain with all six supported
+commands plus an intentional CRC error frame
+(\texttt{AA 01 02 FF}). The documented result for the error case:
+\sig{error\_code\_o} = 0x06, \sig{nack\_required\_o} = 1,
+\sig{cmd\_type\_o} = 0x02 -- proving that CRC-failure detection works.
+Waveform-based evaluation.
+
+\subsection{\entity{tb\_bu\_output\_frontend}}
+Requests the three response types in turn:
+ACK (\sig{send\_ack\_i} $\rightarrow$ \sig{tx\_en\_o}
+$\rightarrow$ \sig{tx\_busy\_o} $\rightarrow$ \sig{uart\_tx\_o}
+activity), NACK (\sig{nack\_error\_i} = 0x06), and STATUS
+(\sig{sys\_state\_i} = 0x01, \sig{active\_seq\_i} = 0x03,
+\sig{error\_code\_i} = 0x00, \sig{tool\_flags\_i} = 0x02). The
+documented waveforms show the request pulse, \sig{tx\_busy\_o} rising,
+\sig{tx\_en\_o} activating and the serial line toggling.
+Waveform-based evaluation.
+
+\subsection{\entity{tb\_bu\_i2c\_tx}}
+Self-checking unit test (asserts with descriptive messages). The
+testbench acts as the I\textsuperscript{2}C target with a fast
+\sig{CLK\_DIV} = 5. Four test cases: (1) normal 3-byte frame with all
+ACKs -- checks idle levels, START condition, the address byte on the
+wire (\texttt{0x84}), every data byte, STOP, \sig{done\_o} and
+\sig{busy\_o}; (2) NACK on the address byte -- \sig{ack\_error\_o}
+pulses, STOP still generated; (3) NACK mid-frame -- early STOP;
+(4) reset mid-transaction -- bus returns to idle.
+
+\subsection{\entity{tb\_eeprom\_controller}}
+Smoke test: single read of address 0 (expected \texttt{0x0101} with a
+one-cycle \sig{data\_valid}). Waveform-based.
+
+\subsection{\entity{tb\_bu\_tc\_i2c\_link}}
+Strictly self-checking end-to-end test of both I\textsuperscript{2}C
+directions (asserts with severity \texttt{failure}, plus timeouts). It
+wires \entity{bu\_i2c\_tx} $\rightarrow$ \entity{tc\_i2c\_rx} and
+\entity{tc\_i2c\_tx} $\rightarrow$ \entity{bu\_i2c\_rx} through
+open-drain wired-AND SDA buses. Scenario: the BU writes the 4-byte
+STATUS\_GET frame \texttt{AA 01 50 B7} to the TC; the TC then returns a
+2-byte response \texttt{0x81 0x5A} to a BU read. Checks completion,
+absence of ACK errors, exact byte counts and values in both
+directions; ends with
+\texttt{PASS: BU <-> TC I2C link works in both directions}.
+
+\subsection{\entity{tb\_base\_unit\_top}}
+Sends START (seq 3), STOP, STATUS\_REQ and a bad-CRC frame over the
+UART model and reports the resulting \sig{sys\_state\_o}/%
+\sig{active\_seq\_o}. No asserts; note that \sig{i2c\_sda\_i} is left
+undriven (no I\textsuperscript{2}C target model), so during the START
+test the master reads the undriven line as a NACK on the address byte
+and the sequence terminates with error \texttt{0x04} (communication
+error) -- full-path verification is done by the integration testbench.
+
+\subsection{\entity{tb\_integration\_bu\_tc} (system integration)}
+\label{sec:tbintegration}
+Instantiates \entity{base\_unit\_top} and \entity{tool\_controller\_top}
+on a shared 50\,MHz clock with a modelled wired-AND SDA bus
+(\sig{i2c\_sda\_bus <= bu\_sda\_drive and tc\_sda\_drive}). Two
+scenarios with self-checking asserts:
+\begin{description}
+  \item[Scenario A (normal path):] UART frame \texttt{AA 02 01 03 CA}
+    (START, sequence 3). The EEPROM program at addresses 3--6 executes
+    MOTOR\_SET\_SPEED, DOUT\_SET 0x01, MOTOR\_STOP, terminator
+    ($\approx$1.7\,ms of I\textsuperscript{2}C time at 100\,kHz).
+    Checks: \sig{sys\_state\_o} = 0x03 (Finished),
+    \sig{error\_code\_o} = 0x00, \sig{dig\_out} = 0x01.
+  \item[Scenario B (fault path):] UART frame \texttt{AA 02 01 0A F5}
+    (START, sequence 10 -- never programmed). Checks:
+    \sig{sys\_state\_o} = 0x04 (Error), \sig{error\_code\_o} = 0x02
+    (Invalid Sequence ID).
+\end{description}
+On success it prints \texttt{ALL INTEGRATION CHECKS PASSED}. The PWM
+outputs are deliberately not asserted (expected commutation waveform
+left to GTKWave inspection).
+
+\section{Tool Controller Testbenches}
+
+All Tool Controller unit testbenches are self-checking
+(\texttt{assert \ldots severity failure}; on success they print
+\texttt{All tests passed} and call \sig{std.env.stop}), except
+\entity{tb\_ADC\_8\_bit} which uses severity \texttt{error}, continues
+after failures, prints its final \texttt{ALL TESTS PASSED} message
+unconditionally, and does not call \sig{std.env.stop} (the run must be
+time-limited externally). Waveform screenshots of successful runs are
+archived under \filepath{tool\_controller/tb/tb\_pictures/}. A
+byte-identical copy of \entity{tb\_tc\_response\_encoder} also sits in
+\filepath{tool\_controller/src/} (duplicate).
+
+\begin{description}
+  \item[\entity{tb\_tc\_i2c\_rx}] Bit-bangs the bus as controller.
+    Four scenarios: normal 2-byte write (bytes \texttt{0xAA},
+    \texttt{0x55} received in order, all ACKed); wrong address (no ACK,
+    \sig{error\_o} seen, nothing received); reset mid-byte (partial
+    byte discarded); repeated START (both bytes across the restart
+    received).
+  \item[\entity{tb\_tc\_frame\_decoder}] Valid MOTOR\_STOP\_ALL frame
+    \texttt{AA 01 12 6B} (all valid flags, ACK required, command pulse)
+    and the same frame with corrupted CRC (frame valid, CRC not OK,
+    error 0x06, NACK required, no command pulse).
+  \item[\entity{tb\_tc\_cmd\_executor}] Five steps: valid
+    MOTOR\_SET\_SPEED (register + write strobe + ACK); invalid motor
+    id (NACK, error 0x01, fault latched); ESTOP (registers cleared,
+    E-STOP latched); command during E-STOP (rejected with error 0x07);
+    RESET (E-STOP and fault cleared).
+  \item[\entity{tb\_tc\_io\_block}] Digital in/out path, MOTOR\_ACTIVE
+    and IO\_ACTIVE status bits, ADC path (+5.0\,V on channel 1
+    $\rightarrow$ \texttt{0x40} after the 25\,ns conversion delay),
+    busy/fault status flags, and the \emph{asynchronous} E-STOP clear
+    path (outputs drop without a clock edge).
+  \item[\entity{tb\_tc\_bldc\_driver}] With PWM\_PERIOD = 32: all
+    outputs low in reset; with speed \texttt{0x10} (forward) each of
+    the three phases is observed both high and low over 64 cycles
+    (liveness); the same with \texttt{0x90} (reverse); with speed 0 all
+    outputs are gated off.
+  \item[\entity{tb\_ADC\_8\_bit}] Seven directed DC points including
+    both saturation cases (see the ADC mapping table above).
+  \item[\entity{tb\_tc\_response\_encoder}] Checks the exact ACK, NACK
+    and DATA frames including CRCs (\texttt{AA 01 81 9B};
+    \texttt{AA 02 82 06 58}; \texttt{AA 02 83 5A DE}) and the one-shot
+    behaviour of \sig{frame\_ready\_o}.
+  \item[\entity{tb\_tool\_controller\_top}] End-to-end: an
+    I\textsuperscript{2}C write of the DOUT\_SET frame
+    \texttt{AA 02 20 05 63} must set \sig{dig\_out\_o} = 0x05; a
+    subsequent I\textsuperscript{2}C read must return the ACK response
+    \texttt{AA 01 81 9B}.
+\end{description}
+
+\section{Coverage Summary and Gaps}
+
+\begin{itemize}
+  \item Self-checking: all TC unit tests, \entity{tb\_bu\_i2c\_tx},
+        \entity{tb\_bu\_tc\_i2c\_link},
+        \entity{tb\_integration\_bu\_tc}.
+  \item Waveform-inspection only: \entity{tb\_bu\_input\_decoder},
+        \entity{tb\_bu\_input\_frontend},
+        \entity{tb\_bu\_output\_frontend},
+        \entity{tb\_eeprom\_controller}, \entity{tb\_base\_unit\_top}.
+  \item No dedicated testbench exists for \entity{tc\_i2c\_tx} (covered
+        indirectly) or for \entity{uart\_rx}/\entity{uart\_tx} in
+        isolation (covered via the frontends).
+  \item PWM waveform correctness (duty ratios, $120^\circ$ phase
+        relation) is not asserted anywhere -- only liveness is checked.
+\end{itemize}
+
+% =====================================================================
+\chapter{Tooling and Visualization}
+% =====================================================================
+\label{ch:tooling}
+
+The Tooling and Visualization section
+(\filepath{esdr/tooling\_visualization/}) couples the unmodified VHDL
+design to the professional 3D simulator \emph{DigiFai TWIN} (Virtual 3D
+Systems, V3S) via the FMI~2.0 co-simulation standard, and validates the
+product in the two required use-case scenarios.
+
+\section{Architecture of the Co-Simulation}
+
+The layering, from outermost to innermost:
+
+\begin{lstlisting}
+DigiFai TWIN (V3S) FMU component            (3D visualization host)
+  -> BaseUnit.dll / ToolController.dll      (FMI 2.0 co-simulation wrapper, C)
+     -> child process: ghdl -r --std=08 cosim_base_unit / cosim_tool_controller
+        -> cosim_*.vhd STEP/RESULT driver   (pure VHDL, std.textio)
+           -> base_unit_top / tool_controller_top   (unmodified RTL)
+\end{lstlisting}
+
+Key idea: the RTL top levels are \emph{never modified}. Each gets a
+thin VHDL ``co-simulation driver'' entity that instantiates the DUT and
+adds one process reading text lines from stdin and writing one result
+line to stdout per step. Because a blocking stdin read cannot coexist
+cleanly with an independent wait-driven clock process, the driver
+process generates the clock itself, toggling \sig{clk\_i} for
+\texttt{n\_cycles} per STEP command.
+
+\section{VHDL Co-Simulation Drivers}
+
+\subsection{\entity{cosim\_base\_unit}}
+\textbf{File:} \filepath{visualization/cosim\_base\_unit.vhd}. Wraps
+\entity{base\_unit\_top} (50\,MHz, 115200 baud). Line protocol:
+\begin{lstlisting}
+STEP <n_cycles> <trigger:0/1> <cmd_type> <seq_id> <sda_bus_in:0/1>
+ -> RESULT <scl_o> <sda_drive_o> <uart_busy> <sys_state>
+           <active_seq> <error_code> <tool_flags>
+QUIT
+\end{lstlisting}
+On \sig{trigger} it synthesises a complete robot-controller UART frame
+(START: 5 bytes \texttt{AA 02 01 seq\_id CRC}; other commands: 4 bytes
+\texttt{AA 01 cmd CRC}; CRC-8 identical to the design) and bit-bangs it
+into \sig{uart\_rx\_i} at real 115200-baud timing. Once
+I\textsuperscript{2}C activity is possible (\sig{sys\_state} $\neq$
+Idle), the harness \emph{must} call it with \texttt{n\_cycles} = 1 and
+exchange \sig{sda\_bus\_in}/\sig{sda\_drive\_o} every call, or
+bit-level I\textsuperscript{2}C transitions are missed.
+
+\subsection{\entity{cosim\_tool\_controller}}
+\textbf{File:} \filepath{visualization/cosim\_tool\_controller.vhd}.
+Direct pin-level driver around \entity{tool\_controller\_top}
+(I\textsuperscript{2}C address 0x42):
+\begin{lstlisting}
+STEP <n_cycles> <scl_bus_in> <sda_bus_in> <dig_in:0-255>
+     <adc0> <adc1> <adc2> <adc3>
+ -> RESULT <sda_drive_o> <dig_out> <pwm1_a> <pwm1_b> <pwm1_c>
+           <pwm2_a> <pwm2_b> <pwm2_c>
+QUIT
+\end{lstlisting}
+The four ADC values are reals in $[-15.0, 15.0]$ volts.
+
+\section{Python Coupling Harnesses}
+
+\subsection{\filepath{couple\_cosim.py} (subprocess level)}
+Drives the two GHDL simulations as child processes over the STEP/RESULT
+protocol and implements the open-drain I\textsuperscript{2}C bus in
+Python (\sig{bus\_sda = bu\_sda\_drive AND tc\_sda\_drive}). It uses a
+\textbf{two-speed scheduling strategy}: while the BU is Idle (pure UART
+bit-banging), only the BU is stepped in bulk chunks (default 2000
+cycles); as soon as \sig{sys\_state} becomes Running it switches to
+single-cycle lockstep of both sides with SDA exchanged every round; on
+Finished/Error it flushes and stops. GHDL's mcode backend produces no
+standalone executable, so the children are launched as
+\texttt{ghdl -r --std=08 cosim\_base\_unit --ieee-asserts=disable}
+(and the TC equivalent). Non-\texttt{RESULT} stdout lines (GHDL
+warnings) are filtered. The script's docstring describes it as ``a
+preview of what an FMI wrapper's fmi2DoStep logic needs to do
+internally''.
+
+\subsection{\filepath{src/couple\_fmu.py} (FMI level)}
+The same coupling loop but driving the packaged \filepath{BaseUnit.fmu}
+and \filepath{ToolController.fmu} through their real FMI~2.0 interface
+via \texttt{fmpy} -- ``the test that proves the FMI wrapper layer
+itself is correct''. Unlike the subprocess harness there is no bulk
+phase: every round is a single 20\,ns \texttt{fmi2DoStep} on both FMUs
+($\approx$110\,000 rounds for the happy-path scenario;
+$\approx$21\,500 for the fault path, which terminates early). Options
+\texttt{--csv} and
+\texttt{--plot} record/render the run (see
+Section~\ref{sec:scenarios}).
+
+\subsection{\filepath{src/zip\_fmu.py}}
+Utility that zips an FMU staging folder into a \texttt{.fmu}, forcing
+forward-slash internal paths (PowerShell's \texttt{Compress-Archive}
+writes backslash entry paths, which the FMI validator rejects).
+
+\section{FMI 2.0 Wrappers and FMU Packaging}
+
+\textbf{Files:} \filepath{src/BaseUnit\_fmi.c},
+\filepath{src/ToolController\_fmi.c}, headers in \filepath{inc/}
+(unmodified FMI 2.0 standard headers).
+
+The wrappers are plain FMI 2.0 co-simulation slave DLLs (Windows,
+compiled to \filepath{binaries/win64/*.dll}) that hold no model state
+beyond cached scalars:
+\begin{itemize}
+  \item \texttt{fmi2Instantiate} spawns the GHDL child process over
+        Win32 anonymous pipes, with the working directory set to the
+        FMU's unpacked \filepath{resources/} folder (which contains all
+        VHDL sources plus the compiled \filepath{work-obj08.cf} GHDL
+        library). GHDL must be installed and on \texttt{PATH} on the
+        machine running TWIN.
+  \item \texttt{fmi2SetXxx} caches inputs; \texttt{fmi2DoStep}
+        serialises them into one STEP line, blocks on the RESULT line
+        and caches the outputs; \texttt{fmi2GetXxx} returns the caches;
+        \texttt{fmi2FreeInstance} sends QUIT.
+  \item \texttt{fmi2DoStep} enforces (by an error return) that the
+        communication step size is a whole number of 20\,ns clock
+        periods. In addition, the wrapper documentation requires -- as
+        a convention, not enforced in code -- that the host steps at
+        exactly 20\,ns for the entire duration a sequence might be
+        executing: even the gap between ``UART fully sent'' and
+        ``I\textsuperscript{2}C activity starting'' is too narrow to
+        safely detect and step around. (Note that both
+        \filepath{modelDescription.xml} files nevertheless declare
+        \texttt{canHandleVariableCommunicationStepSize="true"}.)
+  \item FMU state save/restore is deliberately unsupported (a running
+        GHDL subprocess cannot honestly be checkpointed).
+\end{itemize}
+
+\paragraph{FMU interface variables}
+
+\begin{center}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{BaseUnit.fmu}} & \multicolumn{2}{l@{}}{\textbf{ToolController.fmu}} \\
+\midrule
+\textbf{Inputs} & \sig{trigger} (Bool) & \textbf{Inputs} & \sig{scl\_bus\_in}, \sig{sda\_bus\_in} (Bool) \\
+ & \sig{cmd\_type} (Int; 1=START, 2=STOP, & & \sig{dig\_in} (Int 0--255) \\
+ & \ 3=PAUSE, 4=RESUME, 16=STATUS, & & \sig{adc0} \ldots \sig{adc3} (Real $\pm$15.0) \\
+ & \ 32=RESET\_ERROR) & & \\
+ & \sig{seq\_id} (Int), \sig{sda\_bus\_in} (Bool) & & \\
+\midrule
+\textbf{Outputs} & \sig{scl\_o}, \sig{sda\_drive\_o}, \sig{uart\_busy} (Bool) & \textbf{Outputs} & \sig{sda\_drive\_o} (Bool) \\
+ & \sig{sys\_state}, \sig{active\_seq}, & & \sig{dig\_out} (Int 0--255) \\
+ & \sig{error\_code}, \sig{tool\_flags} (Int) & & \sig{pwm1\_a/b/c}, \sig{pwm2\_a/b/c} (Bool) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Neither FMU knows about the other: the host (TWIN or
+\filepath{couple\_fmu.py}) closes the I\textsuperscript{2}C loop
+externally by feeding \sig{BaseUnit.scl\_o} into
+\sig{ToolController.scl\_bus\_in} and computing
+\sig{bus\_sda = BaseUnit.sda\_drive\_o AND ToolController.sda\_drive\_o}
+(open-drain wired-AND), fed back into both \sig{sda\_bus\_in} inputs.
+
+\paragraph{Packaging} Each FMU is a zip of
+\filepath{modelDescription.xml}, \filepath{resources/} (VHDL sources +
+\filepath{work-obj08.cf}) and \filepath{binaries/win64/<Model>.dll},
+built with \filepath{zip\_fmu.py} from the staging trees
+\filepath{src/BaseUnit\_fmu/} and \filepath{src/ToolController\_fmu/}.
+Ready-built FMUs, GUI screenshots (\filepath{base unit fmu gui.png},
+\filepath{tool controller fmu gui.png},
+\filepath{twin empty fmu component.png}) and a hand-off bundle
+\filepath{FMUs.zip} are stored in \filepath{tooling\_visualization/docs/}.
+
+\section{TWIN Project}
+
+\filepath{tooling\_visualization/twin/} contains a DigiFai TWIN /
+Virtual 3D Systems project (assembly version 26.6.0.0, created
+2026-08-01). In its committed state it is a \emph{scaffold}: default
+physics parameters (gravity $-9.81$\,m/s$^2$, 10\,ms time step), one
+Automation \texttt{ScriptComponent} still holding the unmodified V3S
+template script, and no 3D geometry, configured inputs or FMU component
+saved into the project. The screenshots in
+\filepath{tooling\_visualization/docs/} document the FMU import
+exercised in the TWIN GUI. (A TWIN demo license can be requested from
+the vendor; the demo period is extended until the end of the project.)
+
+\section{Use-Case Scenarios (Product Validation)}
+\label{sec:scenarios}
+
+The two required use-case scenarios were run through the full FMU
+chain with \filepath{couple\_fmu.py}; results are committed as CSV and
+PNG in \filepath{visualization/src/}:
+
+\begin{description}
+  \item[Happy path (\filepath{happy\_path.csv}, \filepath{happy\_path.png}):]
+    START of sequence 3. \sig{sys\_state} leaves Idle after the UART
+    frame ($\approx$0.43\,ms, round 21\,490), the Tool Controller
+    actuates its digital output (\sig{dig\_out} $0 \rightarrow 1$
+    around round 81\,760), and the run terminates at round 110\,771
+    ($t \approx 2.22$\,ms) in state \texttt{0x03} (Finished) with
+    \sig{error\_code} = 0 and \sig{dig\_out} = 1.
+  \item[Fault path (\filepath{fault\_path.csv}, \filepath{fault\_path.png}):]
+    START of the unprogrammed sequence 10. The run enters Running at
+    round 21\,490 and four clock cycles later terminates in state
+    \texttt{0x04} (Error) with \sig{error\_code} = 2 (Invalid Sequence
+    ID); \sig{dig\_out} stays 0 for the whole run -- no tool actuation
+    occurs.
+\end{description}
+
+Each PNG is a four-panel plot (system state, digital output, zoomed
+I\textsuperscript{2}C bus SCL/SDA, zoomed SDA drive signals) produced
+by \filepath{couple\_fmu.py --plot}.
+
+\section{\filepath{trace.txt}}
+
+\filepath{esdr/trace.txt} is a captured console log of a
+\filepath{couple\_cosim.py --trace-rounds} debugging run (UTF-16
+encoded, i.e.\ a PowerShell redirect). It records a START of sequence
+3 through the \emph{subprocess-level} harness that terminated
+abnormally: after $\approx$4\,500 traced lockstep rounds the run ends
+at round 4\,510 with \sig{sys\_state} = 4 (Error) and
+\sig{error\_code} = 4 (communication error BU--TC) -- a distinct
+failure mode from the fault-path scenario (error 2), preserved as a
+debugging artefact of the coupling-timing issue described in the
+harness (the TC must be fed the \emph{previous} round's bus state to
+avoid being one cycle early).
+
+% =====================================================================
+\chapter{Remaining Repository Content}
+% =====================================================================
+
+\section{\filepath{esdr/docs/}}
+Project-wide documents: \filepath{Specifications.docx} (reproduced in
+Chapter~\ref{ch:specs}), \filepath{eeprom.docx} (the
+I\textsuperscript{2}C interface document, Chapter~\ref{ch:i2c}),
+\filepath{frame encoding decoding.docx}
+(Section~\ref{sec:frameencoding}), \filepath{UART\_Notes.pdf}
+(Chapter~\ref{ch:baseunit}), \filepath{UM10204.pdf} (the NXP
+I\textsuperscript{2}C-bus specification), \filepath{i2c.dotx} (document
+template), \filepath{docs.zip} (an archive snapshot of the documents)
+and the two customer presentation decks
+(\filepath{Embedded Systems Design for Robotics -- Group Project.pptx}
+and \filepath{\ldots Group Project 2.pptx}).
+
+\section{Empty Placeholder Directories}
+\filepath{esdr/diagrams/} and \filepath{esdr/meeting\_notes/} (reserved
+for architecture diagrams and meeting minutes), as well as
+\filepath{tooling\_visualization/tools/},
+\filepath{test\_validation/simulations/} and
+\filepath{test\_validation/test\_cases/}, contain only
+\filepath{.gitkeep} files.
+
+\section{Per-Section \filepath{docs/} Folders}
+\begin{itemize}
+  \item \filepath{base\_unit/docs/}: \filepath{UART\_notes.pdf} (UART
+        RX/TX design notes with FSM diagrams and walkthroughs) and
+        \filepath{i2c\_documentation.pdf} (the rendered
+        I\textsuperscript{2}C module reference).
+  \item \filepath{tool\_controller/docs/}:
+        \filepath{frame\_encoding\_decoding.pdf} (rendered frame
+        encoder/decoder document) and \filepath{tc\_sketch.vhd} (early
+        non-compilable design sketch).
+  \item \filepath{test\_validation/docs/}:
+        \filepath{documentation tb base unit.docx} (Base Unit testbench
+        report with GTKWave screenshots).
+  \item \filepath{tooling\_visualization/docs/}: built FMUs,
+        \filepath{FMUs.zip}, TWIN GUI screenshots.
+\end{itemize}
+
+% =====================================================================
+\appendix
+\chapter{Quick Reference}
+% =====================================================================
+
+\section{Frame Formats at a Glance}
+
+\begin{lstlisting}
+Common frame:      [SOF=0xAA] [LENGTH] [CMD] [PAYLOAD...] [CRC-8]
+CRC-8:             poly 0x07, init 0x00, over LENGTH+CMD+PAYLOAD
+
+RC -> BU commands: 0x01 START(seq) 0x02 STOP 0x03 PAUSE 0x04 RESUME
+                   0x10 STATUS_REQ 0x20 RESET_ERROR
+BU -> RC replies:  AA 01 81 CRC                      (ACK)
+                   AA 02 82 err CRC                  (NACK)
+                   AA 05 80 state seq err flags CRC  (STATUS)
+
+BU -> TC commands: 0x10 MOTOR_SET_SPEED  0x11 MOTOR_STOP
+                   0x12 MOTOR_STOP_ALL   0x20 DOUT_SET
+                   0x21 DOUT_SET_PIN     0x30 DIN_READ
+                   0x40 ADC_READ         0x50 STATUS_GET
+                   0x51 ESTOP            0x52 RESET
+TC -> BU replies:  AA 01 81 9B        (ACK)
+                   AA 02 82 err CRC   (NACK)
+                   AA 02 83 data CRC  (DATA)
+
+EEPROM word:       [15:8] opcode  [7:4] param1  [3:0] param2
+                   (DOUT_SET: param1 & param2 = 8-bit bitmask;
+                    0x0000 = sequence terminator)
+
+I2C:               single master (BU), TC address 0x42
+                   (write 0x84 / read 0x85), 100 kHz @ 50 MHz, CLK_DIV 250
+UART:              115200 baud 8N1, 434 clocks/bit @ 50 MHz
+\end{lstlisting}
+
+\section{Worked CRC Examples (from the Testbenches)}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Frame} & \textbf{Meaning} & \textbf{CRC} \\
+\midrule
+\texttt{AA 02 01 03 CA} & START sequence 3 (RC$\rightarrow$BU) & 0xCA \\
+\texttt{AA 02 01 0A F5} & START sequence 10 (RC$\rightarrow$BU) & 0xF5 \\
+\texttt{AA 01 02 1B} & STOP & 0x1B \\
+\texttt{AA 01 03 1C} & PAUSE & 0x1C \\
+\texttt{AA 01 04 09} & RESUME & 0x09 \\
+\texttt{AA 01 10 65} & STATUS\_REQ & 0x65 \\
+\texttt{AA 01 20 F5} & RESET\_ERROR & 0xF5 \\
+\texttt{AA 01 12 6B} & MOTOR\_STOP\_ALL (BU$\rightarrow$TC) & 0x6B \\
+\texttt{AA 02 20 05 63} & DOUT\_SET 0x05 (BU$\rightarrow$TC) & 0x63 \\
+\texttt{AA 01 50 B7} & STATUS\_GET (BU$\rightarrow$TC) & 0xB7 \\
+\texttt{AA 01 81 9B} & ACK response (TC$\rightarrow$BU) & 0x9B \\
+\texttt{AA 02 82 06 58} & NACK, CRC error & 0x58 \\
+\texttt{AA 02 83 5A DE} & DATA 0x5A & 0xDE \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Module / File Index}
+
+All paths are relative to the \filepath{esdr/} project root.
+
+\small
+\begin{longtable}{@{}llp{6.2cm}@{}}
+\toprule
+\textbf{Entity} & \textbf{File} & \textbf{Role} \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\emph{In \filepath{base\_unit/src/}:}} \\
+\entity{base\_unit\_top} & \filepath{base\_unit\_top.vhd} & BU structural top level \\
+\entity{bu\_input\_frontend} & \filepath{bu\_input\_frontend.vhd} & UART RX + decoder wrapper \\
+\entity{uart\_rx} & \filepath{uart\_rx.vhd} & 8N1 UART receiver \\
+\entity{bu\_input\_decoder} & \filepath{bu\_input\_decoder.vhd} & RC command frame parser \\
+\entity{bu\_sequence\_controller} & \filepath{bu\_sequence\_controller.vhd} & Sequence execution engine \\
+\entity{eeprom\_controller} & \filepath{eeprom\_controller.vhd} & 256$\times$16 sequence memory (behavioural) \\
+\entity{eeprom\_pkg} & \filepath{eeprom\_pkg.vhd} & EEPROM constants package (unused) \\
+\entity{sequence\_fetch} & \filepath{sequence\_fetch.vhd} & Superseded placeholder (dead code) \\
+\entity{bu\_frame\_encoder} & \filepath{bu\_frame\_encoder.vhd} & 16-bit instruction $\rightarrow$ TC frame \\
+\entity{i2c\_pkg} / \entity{bu\_i2c\_tx} & \filepath{bu\_i2c\_tx.vhd} & Shared frame type; I\textsuperscript{2}C master write \\
+\entity{bu\_i2c\_rx} & \filepath{bu\_i2c\_rx.vhd} & I\textsuperscript{2}C master read (not in top) \\
+\entity{bu\_output\_frontend} & \filepath{bu\_output\_frontend.vhd} & UART TX wrapper \\
+\entity{uart\_tx} & \filepath{uart\_tx.vhd} & Response frame builder + 8N1 TX \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{In \filepath{tool\_controller/src/}:}} \\
+\entity{tool\_controller\_top} & \filepath{tool\_controller\_top.vhd} & TC structural top level \\
+\entity{tc\_i2c\_rx} & \filepath{tc\_i2c\_rx.vhd} & I\textsuperscript{2}C target receiver \\
+\entity{tc\_i2c\_tx} & \filepath{tc\_i2c\_tx.vhd} & I\textsuperscript{2}C target transmitter \\
+\entity{tc\_frame\_decoder} & \filepath{tc\_frame\_decoder.vhd} & BU command frame parser \\
+\entity{tc\_cmd\_executor} & \filepath{tc\_command\_executor.vhd} & Command execution / E-STOP logic \\
+\entity{tc\_io\_block} & \filepath{tc\_io\_block.vhd} & DIO, ADC mux, motors, status byte \\
+\entity{tc\_bldc\_driver} & \filepath{tc\_bdcm\_driver.vhd} & 3-phase sinusoidal PWM generator \\
+\entity{ADC\_8\_bit} & \filepath{ADC\_8\_bit.vhd} & Behavioural bipolar 8-bit ADC model \\
+\entity{tc\_response\_encoder} & \filepath{tc\_response\_encoder.vhd} & ACK/NACK/DATA frame builder \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{In \filepath{tooling\_visualization/visualization/}:}} \\
+\entity{cosim\_base\_unit} & \filepath{cosim\_base\_unit.vhd} & BU co-simulation stdin/stdout driver \\
+\entity{cosim\_tool\_controller} & \filepath{cosim\_tool\_controller.vhd} & TC co-simulation driver \\
+-- & \filepath{couple\_cosim.py} & Subprocess-level coupling harness \\
+-- & \filepath{src/couple\_fmu.py} & FMI-level coupling harness (fmpy) \\
+-- & \filepath{src/zip\_fmu.py} & FMU packaging utility \\
+-- & \filepath{src/BaseUnit\_fmi.c} & FMI 2.0 wrapper DLL source (BU) \\
+-- & \filepath{src/ToolController\_fmi.c} & FMI 2.0 wrapper DLL source (TC) \\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\end{document}
