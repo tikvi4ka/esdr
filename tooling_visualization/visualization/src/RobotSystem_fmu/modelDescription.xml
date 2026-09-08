@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fmiModelDescription fmiVersion="2.0" modelName="RobotSystem"
+    guid="{b1a5e000-0000-4000-8000-000000000003}"
+    generationTool="manual">
+
+  <CoSimulation modelIdentifier="RobotSystem"
+      canHandleVariableCommunicationStepSize="true"/>
+
+  <ModelVariables>
+    <!-- Inputs -->
+    <ScalarVariable name="trigger" valueReference="0" causality="input" variability="discrete">
+      <Boolean start="false"/>
+    </ScalarVariable>
+    <ScalarVariable name="cmd_type" valueReference="1" causality="input" variability="discrete">
+      <Integer start="0"/>
+      <!-- 1=START 2=STOP 3=PAUSE 4=RESUME 16=STATUS_REQ 32=RESET_ERROR -->
+    </ScalarVariable>
+    <ScalarVariable name="seq_id" valueReference="2" causality="input" variability="discrete">
+      <Integer start="0"/>
+    </ScalarVariable>
+    <ScalarVariable name="dig_in" valueReference="3" causality="input" variability="discrete">
+      <Integer start="0" min="0" max="255"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc0" valueReference="4" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc1" valueReference="5" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc2" valueReference="6" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+    <ScalarVariable name="adc3" valueReference="7" causality="input" variability="continuous">
+      <Real start="0.0" min="-15.0" max="15.0"/>
+    </ScalarVariable>
+
+    <!-- Outputs -->
+    <ScalarVariable name="sys_state" valueReference="8" causality="output" variability="discrete">
+      <Integer/>
+      <!-- 0=Idle 1=Running 2=Paused 3=Finished 4=Error -->
+    </ScalarVariable>
+    <ScalarVariable name="active_seq" valueReference="9" causality="output" variability="discrete">
+      <Integer/>
+    </ScalarVariable>
+    <ScalarVariable name="error_code" valueReference="10" causality="output" variability="discrete">
+      <Integer/>
+    </ScalarVariable>
+    <ScalarVariable name="tool_flags" valueReference="11" causality="output" variability="discrete">
+      <Integer/>
+      <!-- NOTE: bu_sequence_controller does not yet implement the
+           status-readback path (reading TC's response frame via
+           bu_i2c_rx), so this currently always reads 0. Included for
+           forward compatibility once that path is implemented. -->
+    </ScalarVariable>
+    <ScalarVariable name="dig_out" valueReference="12" causality="output" variability="discrete">
+      <Integer min="0" max="255"/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm1_a" valueReference="13" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm1_b" valueReference="14" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm1_c" valueReference="15" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm2_a" valueReference="16" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm2_b" valueReference="17" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+    <ScalarVariable name="pwm2_c" valueReference="18" causality="output" variability="discrete">
+      <Boolean/>
+    </ScalarVariable>
+  </ModelVariables>
+
+  <ModelStructure>
+    <Outputs>
+      <Unknown index="9"/>
+      <Unknown index="10"/>
+      <Unknown index="11"/>
+      <Unknown index="12"/>
+      <Unknown index="13"/>
+      <Unknown index="14"/>
+      <Unknown index="15"/>
+      <Unknown index="16"/>
+      <Unknown index="17"/>
+      <Unknown index="18"/>
+      <Unknown index="19"/>
+    </Outputs>
+    <InitialUnknowns>
+      <Unknown index="9"/>
+      <Unknown index="10"/>
+      <Unknown index="11"/>
+      <Unknown index="12"/>
+      <Unknown index="13"/>
+      <Unknown index="14"/>
+      <Unknown index="15"/>
+      <Unknown index="16"/>
+      <Unknown index="17"/>
+      <Unknown index="18"/>
+      <Unknown index="19"/>
+    </InitialUnknowns>
+  </ModelStructure>
+
+</fmiModelDescription>
