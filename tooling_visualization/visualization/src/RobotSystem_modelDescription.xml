@@ -6,6 +6,17 @@
   <CoSimulation modelIdentifier="RobotSystem"
       canHandleVariableCommunicationStepSize="true"/>
 
+  <!--
+    Combined Base Unit + Tool Controller + internal I2C bus. Unlike the
+    earlier split BaseUnit.fmu/ToolController.fmu design, I2C never
+    crosses the FMI boundary here - it's resolved entirely inside the
+    subprocess's own simulation at true 20ns resolution, regardless of
+    the communicationStepSize the host uses. This means, unlike the
+    split design, communicationStepSize does NOT need to equal one
+    clock cycle - any whole multiple of 20ns is safe, including
+    coarse steps matching a host's native tick (e.g. 1ms = 50000 cycles).
+  -->
+
   <ModelVariables>
     <!-- Inputs -->
     <ScalarVariable name="trigger" valueReference="0" causality="input" variability="discrete">
@@ -73,6 +84,26 @@
     <ScalarVariable name="pwm2_c" valueReference="18" causality="output" variability="discrete">
       <Boolean/>
     </ScalarVariable>
+    <ScalarVariable name="motor0_speed" valueReference="19" causality="output" variability="discrete">
+      <Integer min="0" max="15"/>
+      <!-- Decoded commanded speed, not derived from raw PWM commutation. -->
+    </ScalarVariable>
+    <ScalarVariable name="motor1_speed" valueReference="20" causality="output" variability="discrete">
+      <Integer min="0" max="15"/>
+    </ScalarVariable>
+    <ScalarVariable name="read_data" valueReference="21" causality="output" variability="discrete">
+      <Integer min="0" max="255"/>
+      <!-- Result of the most recent DIN_READ/ADC_READ/STATUS_GET. Registered
+           value - holds the last successful read regardless of timing.
+           See read_valid's note below before relying on that flag. -->
+    </ScalarVariable>
+    <ScalarVariable name="read_valid" valueReference="22" causality="output" variability="discrete">
+      <Boolean/>
+      <!-- Genuine 1-cycle VHDL pulse. At twin's coarse tick size, a read
+           completing mid-step will almost always have already reverted
+           to false by the time this is sampled - track read_data
+           directly instead of gating on this. -->
+    </ScalarVariable>
   </ModelVariables>
 
   <ModelStructure>
@@ -88,6 +119,10 @@
       <Unknown index="17"/>
       <Unknown index="18"/>
       <Unknown index="19"/>
+      <Unknown index="20"/>
+      <Unknown index="21"/>
+      <Unknown index="22"/>
+      <Unknown index="23"/>
     </Outputs>
     <InitialUnknowns>
       <Unknown index="9"/>
@@ -101,6 +136,10 @@
       <Unknown index="17"/>
       <Unknown index="18"/>
       <Unknown index="19"/>
+      <Unknown index="20"/>
+      <Unknown index="21"/>
+      <Unknown index="22"/>
+      <Unknown index="23"/>
     </InitialUnknowns>
   </ModelStructure>
 

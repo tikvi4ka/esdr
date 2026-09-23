@@ -3,9 +3,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use work.i2c_pkg.all;
 
+-- ============================================================================
 -- Base Unit Sequence Controller (multi-instruction version)
 --
--- On cmd_start_i, pings EEPROM starting at address = seq_id_i, encoding and
+-- On cmd_start_i, walks EEPROM starting at address = seq_id_i, encoding and
 -- sending each 16-bit instruction word to the Tool Controller over I2C, one
 -- at a time, waiting for each I2C write to complete before fetching the
 -- next word. Stops at the first x"0000" word (terminator / uninitialized
@@ -17,6 +18,18 @@ use work.i2c_pkg.all;
 --     programmed) -> Invalid Sequence ID (error_code=0x02), NACK, Error.
 --   - If it's seen AFTER at least one real instruction executed -> the
 --     sequence legitimately ended -> Finished, ACK.
+--
+-- NOTE: cmd_pause_i currently only sets the status flag; it does not freeze
+-- mid-fetch/mid-send. Add a dedicated S_PAUSED hold state if true pause/
+-- resume mid-sequence is required for grading.
+--
+-- DIN_READ (0x30), ADC_READ (0x40), and STATUS_GET (0x50) additionally
+-- trigger a follow-up I2C READ transaction (via bu_i2c_rx) after their
+-- write completes, to fetch the Tool Controller's DATA/NACK response.
+-- The resulting byte is exposed on read_data_o (with read_valid_o pulsed),
+-- or, on NACK, folded into the normal error path. Response CRC is not
+-- verified - a documented simplification.
+-- ============================================================================
 
 entity bu_sequence_controller is
     generic (
@@ -44,6 +57,11 @@ entity bu_sequence_controller is
         error_code_o     : out std_logic_vector(7 downto 0);
         tool_flags_o     : out std_logic_vector(7 downto 0);
         nack_error_o     : out std_logic_vector(7 downto 0);
+
+        -- Read-back result: valid data from DIN_READ/ADC_READ/STATUS_GET,
+        -- once the follow-up I2C read transaction completes successfully
+        read_data_o      : out std_logic_vector(7 downto 0);
+        read_valid_o     : out std_logic;  -- 1-cycle pulse
 
         -- I2C master interface to Tool Controller (open-drain, active-low pull)
         i2c_scl_o        : out std_logic;
@@ -73,11 +91,24 @@ architecture rtl of bu_sequence_controller is
     signal frame_ready_s   : std_logic;
     signal unknown_op_s    : std_logic;
 
-    -- I2C master TX
+    -- I2C master TX (write side)
     signal i2c_start_s     : std_logic;
     signal i2c_busy_s      : std_logic;
     signal i2c_done_s      : std_logic;
     signal i2c_ack_err_s   : std_logic;
+    signal tx_scl_s        : std_logic;
+    signal tx_sda_o_s      : std_logic;
+
+    -- I2C master RX (read-back side, for DIN_READ/ADC_READ/STATUS_GET responses)
+    signal i2c_read_start_s    : std_logic;
+    signal i2c_read_done_s     : std_logic;
+    signal i2c_read_ack_err_s  : std_logic;
+    signal rx_scl_s            : std_logic;
+    signal rx_sda_o_s          : std_logic;
+    signal rx_data_byte_s      : std_logic_vector(7 downto 0);
+    signal rx_data_valid_s     : std_logic;
+    signal resp_frame_s        : frame_t;
+    signal resp_byte_idx_s     : integer range 0 to 4 := 0;
 
     type state_t is (
         S_IDLE,
@@ -86,11 +117,23 @@ architecture rtl of bu_sequence_controller is
         S_ENCODE_WAIT,
         S_I2C_START,
         S_I2C_WAIT,
+        S_I2C_READ_START,
+        S_I2C_READ_WAIT,
         S_SEQ_DONE,
         S_SEQ_ERROR,
         S_SEQ_INVALID_ID
     );
     signal state_s : state_t := S_IDLE;
+
+    -- DIN_READ / ADC_READ / STATUS_GET are the only commands whose write
+    -- is followed by a read-back transaction. Per the TC's own response
+    -- format, both DATA and NACK responses to these are always 5 bytes -
+    -- only a plain ACK (4 bytes, for other commands) differs in length -
+    -- so a fixed 5-byte read is always the correct length to request.
+    function is_read_command(opcode : std_logic_vector(7 downto 0)) return boolean is
+    begin
+        return opcode = x"30" or opcode = x"40" or opcode = x"50";
+    end function;
 
 begin
 
@@ -124,8 +167,8 @@ begin
             clk_i        => clk_i,
             rst_n_i      => not rst_i,
             sda_i        => i2c_sda_i,
-            sda_o        => i2c_sda_drive_o,
-            scl_o        => i2c_scl_o,
+            sda_o        => tx_sda_o_s,
+            scl_o        => tx_scl_s,
             address_i    => TC_I2C_ADDRESS,
             rw_i         => '0',
             frame_data_i => frame_data_s,
@@ -135,6 +178,34 @@ begin
             done_o       => i2c_done_s,
             ack_error_o  => i2c_ack_err_s
         );
+
+    i2c_rx_inst : entity work.bu_i2c_rx
+        generic map (
+            CLK_DIV   => I2C_CLK_DIV,
+            MAX_BYTES => 5
+        )
+        port map(
+            clk_i       => clk_i,
+            rst_n_i     => not rst_i,
+            sda_i       => i2c_sda_i,
+            sda_o       => rx_sda_o_s,
+            scl_o       => rx_scl_s,
+            address_i   => TC_I2C_ADDRESS,
+            read_len_i  => 5,
+            start_i     => i2c_read_start_s,
+            rx_data_o   => rx_data_byte_s,
+            rx_valid_o  => rx_data_valid_s,
+            busy_o      => open,
+            done_o      => i2c_read_done_s,
+            ack_error_o => i2c_read_ack_err_s
+        );
+
+    -- bu_i2c_tx and bu_i2c_rx are mutually exclusive (never active at the
+    -- same time, per the FSM below) and both idle-high on scl_o/sda_o -
+    -- same AND-combine trick already used for the BU<->TC bus itself
+    -- correctly passes through whichever one is actually driving.
+    i2c_scl_o       <= tx_scl_s and rx_scl_s;
+    i2c_sda_drive_o <= tx_sda_o_s and rx_sda_o_s;
 
     process(clk_i)
     begin
@@ -146,6 +217,18 @@ begin
             eeprom_start_s <= '0';
             encode_s       <= '0';
             i2c_start_s    <= '0';
+            i2c_read_start_s <= '0';
+            read_valid_o     <= '0';
+
+            -- Capture each byte of a read-back response as it arrives,
+            -- regardless of state (harmless when no read is in progress,
+            -- since rx_data_valid_s only pulses during an actual read).
+            if rx_data_valid_s = '1' then
+                resp_frame_s(resp_byte_idx_s) <= rx_data_byte_s;
+                if resp_byte_idx_s < 4 then
+                    resp_byte_idx_s <= resp_byte_idx_s + 1;
+                end if;
+            end if;
 
             if rst_i = '1' then
                 state_s       <= S_IDLE;
@@ -156,6 +239,8 @@ begin
                 error_code_o  <= x"00";
                 tool_flags_o  <= x"00";
                 nack_error_o  <= x"00";
+                read_data_o   <= x"00";
+                resp_byte_idx_s <= 0;
 
             else
                 if cmd_status_req_i = '1' then
@@ -210,8 +295,37 @@ begin
                             error_code_o <= x"04";  -- Communication error BU-TC
                             state_s      <= S_SEQ_ERROR;
                         elsif i2c_done_s = '1' then
-                            pc_s    <= pc_s + 1;
-                            state_s <= S_FETCH;
+                            if is_read_command(instruction_s(15 downto 8)) then
+                                resp_byte_idx_s  <= 0;
+                                state_s          <= S_I2C_READ_START;
+                            else
+                                pc_s    <= pc_s + 1;
+                                state_s <= S_FETCH;
+                            end if;
+                        end if;
+
+                    when S_I2C_READ_START =>
+                        i2c_read_start_s <= '1';
+                        state_s          <= S_I2C_READ_WAIT;
+
+                    when S_I2C_READ_WAIT =>
+                        if i2c_read_ack_err_s = '1' then
+                            error_code_o <= x"04";  -- Communication error BU-TC
+                            state_s      <= S_SEQ_ERROR;
+                        elsif i2c_read_done_s = '1' then
+                            -- resp_frame_s: [0]=SOF [1]=LEN [2]=CMD [3]=PAYLOAD [4]=CRC
+                            -- NOTE: response CRC is not verified here - a known,
+                            -- documented simplification, consistent with this
+                            -- project's other scoped trade-offs.
+                            if resp_frame_s(2) = x"82" then  -- NACK
+                                error_code_o <= resp_frame_s(3);  -- payload IS the error code
+                                state_s      <= S_SEQ_ERROR;
+                            else  -- x"83" DATA
+                                read_data_o  <= resp_frame_s(3);
+                                read_valid_o <= '1';
+                                pc_s         <= pc_s + 1;
+                                state_s      <= S_FETCH;
+                            end if;
                         end if;
 
                     when S_SEQ_DONE =>

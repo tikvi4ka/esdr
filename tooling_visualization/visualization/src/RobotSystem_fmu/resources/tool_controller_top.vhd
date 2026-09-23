@@ -20,7 +20,12 @@ entity tool_controller_top is
         pwm1_c_o          : out std_logic;
         pwm2_a_o          : out std_logic;
         pwm2_b_o          : out std_logic;
-        pwm2_c_o          : out std_logic
+        pwm2_c_o          : out std_logic;
+
+        -- Commanded motor speed (0-15), for visualization/telemetry -
+        -- decoded value, not derived from raw PWM commutation.
+        motor0_speed_o    : out std_logic_vector(7 downto 0);
+        motor1_speed_o    : out std_logic_vector(7 downto 0)
     );
 end entity tool_controller_top;
 
@@ -192,6 +197,8 @@ begin
             pwm2_a_o       => pwm2_a_o,
             pwm2_b_o       => pwm2_b_o,
             pwm2_c_o       => pwm2_c_o,
+            motor0_speed_o => motor0_speed_o,
+            motor1_speed_o => motor1_speed_o,
             dig_in_o       => dig_in_data_s,
             adc_data_o     => adc_data_s,
             adc_ch_i       => adc_channel_s,

@@ -1,0 +1,261 @@
+Get-ChildItem -Recurse -Filter work-obj08.cf
+Remove-Item -Force work-obj08.cf
+
+ghdl -a --std=08 base_unit/src/eeprom_pkg.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/uart_tx.vhd
+ghdl -a --std=08 base_unit/src/uart_rx.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/eeprom_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_sequence_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_input_decoder.vhd
+ghdl -a --std=08 base_unit/src/bu_input_frontend.vhd
+ghdl -a --std=08 base_unit/src/bu_output_frontend.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/adc_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/tool_controller_top.vhd
+ghdl -a --std=08 base_unit/tb/tb_integration_bu_tc.vhd
+ghdl -e --std=08 tb_integration_bu_tc
+ghdl -r --std=08 tb_integration_bu_tc --wave=integration.ghw
+gtkwave integration.ghw
+
+
+ghdl -a --std=08 base_unit/src/eeprom_pkg.vhd base_unit/src/bu_i2c_tx.vhd base_unit/src/bu_i2c_rx.vhd base_unit/src/bu_frame_encoder.vhd base_unit/src/eeprom_controller.vhd base_unit/src/bu_sequence_controller.vhd base_unit/src/bu_output_frontend.vhd base_unit/src/base_unit_top.vhd tooling_visualization\visualization\cosim_base_unit.vhd
+ghdl -e --std=08 tooling_visualization\visualization\cosim_base_unit
+ghdl -r --std=08 tooling_visualization\visualization\cosim_base_unit
+
+ghdl -a --std=08 base_unit/src/eeprom_pkg.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/uart_tx.vhd
+ghdl -a --std=08 base_unit/src/uart_rx.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/eeprom_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_sequence_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_input_decoder.vhd
+ghdl -a --std=08 base_unit/src/bu_input_frontend.vhd
+ghdl -a --std=08 base_unit/src/bu_output_frontend.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/adc_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 tool_controller/src/tool_controller_top.vhd
+ghdl -a --std=08 tooling_visualization/visualization/cosim_base_unit.vhd
+ghdl -e --std=08 cosim_base_unit
+ghdl -r --std=08 cosim_base_unit --wave=integration.ghw
+
+ghdl -a --std=08 base_unit/src/eeprom_pkg.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/uart_tx.vhd
+ghdl -a --std=08 base_unit/src/uart_rx.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/eeprom_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_sequence_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_input_decoder.vhd
+ghdl -a --std=08 base_unit/src/bu_input_frontend.vhd
+ghdl -a --std=08 base_unit/src/bu_output_frontend.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/adc_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 tool_controller/src/tool_controller_top.vhd
+ghdl -a --std=08 tooling_visualization/visualization/cosim_tool_controller.vhd
+ghdl -e --std=08 cosim_tool_controller
+ghdl -r --std=08 cosim_tool_controller
+
+
+
+
+
+ghdl -a --std=08 tooling_visualization/visualization/cosim_base_unit.vhd
+ghdl -e --std=08 cosim_base_unit
+ghdl -a --std=08 tooling_visualization/visualization/cosim_tool_controller.vhd
+ghdl -e --std=08 cosim_tool_controller
+python tooling_visualization/visualization/couple_cosim.py cosim_base_unit.exe cosim_tool_controller.exe
+
+
+
+x86_64-w64-mingw32-gcc -shared -o BaseUnit.dll BaseUnit_fmi.c -I<path_to_fmi2_headers>
+x86_64-w64-mingw32-gcc -shared -o ToolController.dll ToolController_fmi.c -I<path_to_fmi2_headers>
+
+
+
+
+
+
+
+
+
+
+
+
+mkdir BaseUnit_fmu\resources -Force
+cd BaseUnit_fmu\resources
+
+copy ..\..\..\..\..\base_unit\src\eeprom_pkg.vhd .
+copy ..\..\..\..\..\base_unit\src\uart_tx.vhd .
+copy ..\..\..\..\..\base_unit\src\uart_rx.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_i2c_tx.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_i2c_rx.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_frame_encoder.vhd .
+copy ..\..\..\..\..\base_unit\src\eeprom_controller.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_input_decoder.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_sequence_controller.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_output_frontend.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_input_frontend.vhd .
+copy ..\..\..\..\..\base_unit\src\base_unit_top.vhd .
+copy ..\..\..\..\..\tooling_visualization\visualization\cosim_base_unit.vhd .
+
+Remove-Item work-obj08.cf -ErrorAction SilentlyContinue
+ghdl -a --std=08 eeprom_pkg.vhd uart_tx.vhd uart_rx.vhd bu_i2c_tx.vhd bu_i2c_rx.vhd bu_frame_encoder.vhd eeprom_controller.vhd bu_input_decoder.vhd bu_sequence_controller.vhd bu_output_frontend.vhd bu_input_frontend.vhd base_unit_top.vhd cosim_base_unit.vhd
+
+cd ..\..
+
+
+
+mkdir ToolController_fmu\resources -Force
+cd ToolController_fmu\resources
+
+copy ..\..\..\..\..\base_unit\src\bu_i2c_tx.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_i2c_rx.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_i2c_tx.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_frame_decoder.vhd .
+copy ..\..\..\..\..\tool_controller\src\ADC_8_bit.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_bdcm_driver.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_command_executor.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_io_block.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_response_encoder.vhd .
+copy ..\..\..\..\..\tool_controller\src\tool_controller_top.vhd .
+copy ..\..\..\..\..\tooling_visualization\visualization\cosim_tool_controller.vhd .
+
+ghdl -a --std=08 bu_i2c_tx.vhd tc_i2c_rx.vhd tc_i2c_tx.vhd tc_frame_decoder.vhd ADC_8_bit.vhd tc_bdcm_driver.vhd tc_command_executor.vhd tc_io_block.vhd tc_response_encoder.vhd tool_controller_top.vhd cosim_tool_controller.vhd
+
+cd ..\..
+
+
+gcc -shared -o BaseUnit.dll BaseUnit_fmi.c -I../inc
+copy BaseUnit.dll BaseUnit_fmu\binaries\win64\ -Force
+Compress-Archive -Path BaseUnit_fmu\* -DestinationPath BaseUnit.zip -Force
+Move-Item BaseUnit.zip BaseUnit.fmu -Force
+gcc -shared -o ToolController.dll ToolController_fmi.c -I../inc
+copy ToolController.dll ToolController_fmu\binaries\win64\ -Force
+Compress-Archive -Path ToolController_fmu\* -DestinationPath ToolController.zip -Force
+Move-Item ToolController.zip ToolController.fmu -Force
+
+python couple_fmu.py BaseUnit.fmu ToolController.fmu
+
+python -m fmpy.gui BaseUnit.fmu
+python -m fmpy.gui ToolController.fmu
+
+
+
+ghdl -a --std=08 base_unit/src/eeprom_pkg.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_tx.vhd
+ghdl -a --std=08 base_unit/src/bu_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/uart_tx.vhd
+ghdl -a --std=08 base_unit/src/uart_rx.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 base_unit/src/bu_frame_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_response_encoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_tx.vhd
+ghdl -a --std=08 tool_controller/src/tc_i2c_rx.vhd
+ghdl -a --std=08 base_unit/src/eeprom_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_sequence_controller.vhd
+ghdl -a --std=08 base_unit/src/bu_input_decoder.vhd
+ghdl -a --std=08 base_unit/src/bu_input_frontend.vhd
+ghdl -a --std=08 base_unit/src/bu_output_frontend.vhd
+ghdl -a --std=08 base_unit/src/base_unit_top.vhd
+ghdl -a --std=08 tool_controller/src/adc_8_bit.vhd
+ghdl -a --std=08 tool_controller/src/tc_bdcm_driver.vhd
+ghdl -a --std=08 tool_controller/src/tc_io_block.vhd
+ghdl -a --std=08 tool_controller/src/tc_frame_decoder.vhd
+ghdl -a --std=08 tool_controller/src/tc_command_executor.vhd
+ghdl -a --std=08 tool_controller/src/tool_controller_top.vhd
+ghdl -a --std=08 tooling_visualization/visualization/cosim_robot_system.vhd
+ghdl -e --std=08 cosim_robot_system
+ghdl -r --std=08 cosim_robot_system --ieee-asserts=disable
+
+
+gcc -shared -o RobotSystem.dll RobotSystem_fmi.c -I../inc
+
+mkdir RobotSystem_fmu\binaries\win64 -Force
+mkdir RobotSystem_fmu\resources -Force
+copy RobotSystem.dll RobotSystem_fmu\binaries\win64\ -Force
+copy RobotSystem_modelDescription.xml RobotSystem_fmu\modelDescription.xml -Force
+cd RobotSystem_fmu\resources
+copy ..\..\..\..\..\base_unit\src\eeprom_pkg.vhd .
+copy ..\..\..\..\..\base_unit\src\uart_tx.vhd .
+copy ..\..\..\..\..\base_unit\src\uart_rx.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_i2c_tx.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_i2c_rx.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_frame_encoder.vhd .
+copy ..\..\..\..\..\base_unit\src\eeprom_controller.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_input_decoder.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_sequence_controller.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_output_frontend.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_input_frontend.vhd .
+copy ..\..\..\..\..\base_unit\src\base_unit_top.vhd .
+copy ..\..\..\..\..\base_unit\src\bu_i2c_tx.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_i2c_rx.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_i2c_tx.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_frame_decoder.vhd .
+copy ..\..\..\..\..\tool_controller\src\ADC_8_bit.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_bdcm_driver.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_command_executor.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_io_block.vhd .
+copy ..\..\..\..\..\tool_controller\src\tc_response_encoder.vhd .
+copy ..\..\..\..\..\tool_controller\src\tool_controller_top.vhd .
+copy ..\..\..\..\..\tooling_visualization\visualization\cosim_robot_system.vhd .
+
+ghdl -a --std=08 eeprom_pkg.vhd bu_i2c_tx.vhd bu_i2c_rx.vhd bu_frame_encoder.vhd eeprom_controller.vhd uart_tx.vhd uart_rx.vhd bu_input_decoder.vhd bu_input_frontend.vhd bu_sequence_controller.vhd bu_output_frontend.vhd base_unit_top.vhd tc_response_encoder.vhd tc_i2c_tx.vhd tc_i2c_rx.vhd tc_frame_decoder.vhd ADC_8_bit.vhd tc_bdcm_driver.vhd tc_command_executor.vhd tc_io_block.vhd tool_controller_top.vhd cosim_robot_system.vhd
+
+cd ..\..
+
+python zip_fmu.py RobotSystem_fmu RobotSystem.fmu
+python -m fmpy.gui RobotSystem.fmu
+
+Remove-Item work-obj08.cf -ErrorAction SilentlyContinue
+ghdl -a --std=08 eeprom_pkg.vhd bu_i2c_tx.vhd bu_i2c_rx.vhd bu_frame_encoder.vhd eeprom_controller.vhd uart_tx.vhd uart_rx.vhd bu_input_decoder.vhd bu_input_frontend.vhd bu_sequence_controller.vhd bu_output_frontend.vhd base_unit_top.vhd tc_response_encoder.vhd tc_i2c_tx.vhd tc_i2c_rx.vhd tc_frame_decoder.vhd ADC_8_bit.vhd tc_bdcm_driver.vhd tc_command_executor.vhd tc_io_block.vhd tool_controller_top.vhd cosim_robot_system.vhd
+Get-Content ..\..\steps.txt | ghdl -r --std=08 cosim_robot_system --ieee-asserts=disable --wave=chunked3.ghw
+
+trigger → true, cmd_type → 1, seq_id → 3 (
+
+python generate_steps.py 10 > steps.txt
+Get-Content steps.txt | ghdl -r --std=08 RobotSystem_fmu\resources\cosim_robot_system --ieee-asserts=disable --wave=chunked.ghw
+
+
+copy ..\cosim_robot_system.vhd RobotSystem_fmu\resources\cosim_robot_system.vhd -Force
+cd RobotSystem_fmu\resources
+Select-String -Path cosim_robot_system.vhd -Pattern "prev_trigger_v"
+
+
+ghdl -a --std=08 tool_controller/tb/tb_integration_scenario_c.vhd
+ghdl -e --std=08 tb_integration_scenario_c
+ghdl -r --std=08 tb_integration_scenario_c --wave=scenario_c.ghw

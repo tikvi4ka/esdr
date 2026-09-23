@@ -1,0 +1,11 @@
+<PhysXCollection version="5.6.1" >
+	<UpVector >0 0 0</UpVector>
+	<Scale >
+		<Length >0</Length>
+		<Speed >0</Speed>
+	</Scale>
+	<PxConvexMesh >
+		<Id >2098956481520</Id>
+		<points > 0.2 0.03 0.03 0.2 0.03 -0.03&#x0A;&#x09;&#x09;&#x09;-0.1525 0.03 -0.03 -0.1525 0.03 0.03&#x0A;&#x09;&#x09;&#x09;0.2 -0.03 0.03 0.2 -0.03 -0.03&#x0A;&#x09;&#x09;&#x09;-0.1525 -0.03 -0.03 -0.1525 -0.03 0.03</points>
+	</PxConvexMesh>
+</PhysXCollection>

@@ -26,6 +26,7 @@ use std.textio.all;
 --   STEP <n_cycles> <trigger:0/1> <cmd_type> <seq_id> <dig_in:0-255> <adc0> <adc1> <adc2> <adc3>
 --   -> RESULT <sys_state> <active_seq> <error_code> <tool_flags> <dig_out>
 --             <pwm1_a> <pwm1_b> <pwm1_c> <pwm2_a> <pwm2_b> <pwm2_c>
+--             <motor0_speed> <motor1_speed> <read_data> <read_valid>
 --   QUIT
 --
 -- cmd_type values (match Robot Controller Interface Specification):
@@ -68,6 +69,8 @@ architecture cosim of cosim_robot_system is
     signal active_seq_o : std_logic_vector(7 downto 0);
     signal error_code_o : std_logic_vector(7 downto 0);
     signal tool_flags_o : std_logic_vector(7 downto 0);
+    signal read_data_s  : std_logic_vector(7 downto 0);
+    signal read_valid_s : std_logic;
 
     -- Internal I2C bus between BU and TC - never exposed externally
     signal i2c_scl_s      : std_logic;
@@ -81,6 +84,7 @@ architecture cosim of cosim_robot_system is
     signal analog_in_s : real_vector(3 downto 0) := (others => 0.0);
     signal pwm1_a_s, pwm1_b_s, pwm1_c_s : std_logic;
     signal pwm2_a_s, pwm2_b_s, pwm2_c_s : std_logic;
+    signal motor0_speed_s, motor1_speed_s : std_logic_vector(7 downto 0);
 
     -- Internal UART sender FSM (identical to cosim_base_unit.vhd)
     type uart_state_t is (S_IDLE, S_START_BIT, S_DATA_BITS, S_STOP_BIT);
@@ -155,6 +159,8 @@ begin
             active_seq_o       => active_seq_o,
             error_code_o       => error_code_o,
             tool_flags_o       => tool_flags_o,
+            read_data_o        => read_data_s,
+            read_valid_o       => read_valid_s,
             i2c_scl_o          => i2c_scl_s,
             i2c_sda_i          => i2c_sda_bus_s,
             i2c_sda_drive_o    => bu_sda_drive_s
@@ -181,7 +187,9 @@ begin
             pwm1_c_o        => pwm1_c_s,
             pwm2_a_o        => pwm2_a_s,
             pwm2_b_o        => pwm2_b_s,
-            pwm2_c_o        => pwm2_c_s
+            pwm2_c_o        => pwm2_c_s,
+            motor0_speed_o  => motor0_speed_s,
+            motor1_speed_o  => motor1_speed_s
         );
 
     --------------------------------------------------------------------
@@ -315,6 +323,22 @@ begin
         variable dig_in_v    : integer;
         variable adc0_v, adc1_v, adc2_v, adc3_v : real;
         variable trigger_edge_v : integer;
+
+        -- Machining-cycle auto-chain: seq_id=30 (roughing, main spindle)
+        -- is fired externally like any other START. Once it reaches
+        -- sys_state=Done, the driver waits on DIN0 (dig_in_s bit 0) - the
+        -- "tool at end of travel" checkpoint sensor - before auto-firing
+        -- seq_id=40 (parting-off, sub-spindle). No second external START
+        -- is ever sent; only the sensor input needs to go high.
+        -- chain_stage_v: 0 = idle/not armed
+        --                1 = waiting on seq 30 to reach Done
+        --                2 = seq 30 done, waiting on DIN0 checkpoint sensor
+        --                3 = waiting on seq 40 to reach Done (then -> 0)
+        variable chain_stage_v     : integer range 0 to 3 := 0;
+        variable prev_sys_state_v  : integer := 0;
+        variable pending_clear_v   : boolean := false;
+        variable sys_state_now_v   : integer;
+        variable active_seq_now_v  : integer;
     begin
         rst_i <= '1';
         wait for CLK_PERIOD * 5;
@@ -352,7 +376,16 @@ begin
                 seq_id_reg_s   <= std_logic_vector(to_unsigned(seq_id_v, 8));
                 start_send_s   <= to_sl(trigger_edge_v);
                 dig_in_s       <= std_logic_vector(to_unsigned(dig_in_v, 8));
-                analog_in_s    <= (adc0_v, adc1_v, adc2_v, adc3_v);
+                analog_in_s    <= (0 => adc0_v, 1 => adc1_v, 2 => adc2_v, 3 => adc3_v);
+
+                -- Arm the machining-cycle chain when the external caller
+                -- triggers seq_id=30. Reset the Done edge-detector to the
+                -- CURRENT sys_state first, so a leftover "Done" from a
+                -- previous run doesn't immediately false-trigger stage 2.
+                if trigger_edge_v = 1 and seq_id_v = 30 then
+                    chain_stage_v    := 1;
+                    prev_sys_state_v := to_integer(unsigned(sys_state_o));
+                end if;
 
                 for i in 1 to n_cycles_v loop
                     clk_i <= '0';
@@ -362,6 +395,40 @@ begin
                     if i = 1 then
                         start_send_s <= '0';
                     end if;
+
+                    if pending_clear_v then
+                        start_send_s   <= '0';
+                        pending_clear_v := false;
+                    end if;
+
+                    sys_state_now_v  := to_integer(unsigned(sys_state_o));
+                    active_seq_now_v := to_integer(unsigned(active_seq_o));
+
+                    if chain_stage_v = 1 and sys_state_now_v = 3
+                       and prev_sys_state_v /= 3 and active_seq_now_v = 30 then
+                        -- Stage 1 (roughing) just completed. Don't fire
+                        -- stage 2 yet - move to waiting on the checkpoint
+                        -- sensor instead.
+                        chain_stage_v := 2;
+
+                    elsif chain_stage_v = 2 and dig_in_s(0) = '1' then
+                        -- Checkpoint sensor (DIN0) has gone high - the
+                        -- tool is reported at end of travel. NOW fire
+                        -- stage 2 (parting-off) without any external
+                        -- STEP/START from the caller.
+                        cmd_type_reg_s <= C_CMD_START;
+                        seq_id_reg_s   <= std_logic_vector(to_unsigned(40, 8));
+                        start_send_s   <= '1';
+                        pending_clear_v := true;
+                        chain_stage_v   := 3;
+
+                    elsif chain_stage_v = 3 and sys_state_now_v = 3
+                          and prev_sys_state_v /= 3 and active_seq_now_v = 40 then
+                        -- Stage 2 (parting-off) done - chain complete.
+                        chain_stage_v := 0;
+                    end if;
+
+                    prev_sys_state_v := sys_state_now_v;
                 end loop;
 
                 write(line_out, string'("RESULT "));
@@ -386,6 +453,14 @@ begin
                 write(line_out, to_int(pwm2_b_s));
                 write(line_out, string'(" "));
                 write(line_out, to_int(pwm2_c_s));
+                write(line_out, string'(" "));
+                write(line_out, to_integer(unsigned(motor0_speed_s)));
+                write(line_out, string'(" "));
+                write(line_out, to_integer(unsigned(motor1_speed_s)));
+                write(line_out, string'(" "));
+                write(line_out, to_integer(unsigned(read_data_s)));
+                write(line_out, string'(" "));
+                write(line_out, to_int(read_valid_s));
                 writeline(output, line_out);
 
             elsif cmd_v = "QUIT" then

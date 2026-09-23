@@ -24,6 +24,12 @@ entity tc_io_block is
         pwm2_a_o       : out std_logic;
         pwm2_b_o       : out std_logic;
         pwm2_c_o       : out std_logic;
+
+        -- Commanded speed (0-15), for visualization/telemetry use -
+        -- decoded value, not derived from raw PWM commutation.
+        motor0_speed_o : out std_logic_vector(7 downto 0);
+        motor1_speed_o : out std_logic_vector(7 downto 0);
+
         dig_in_o       : out std_logic_vector(7 downto 0);
         adc_data_o     : out std_logic_vector(7 downto 0);
         adc_ch_i       : in  std_logic_vector(1 downto 0);
@@ -95,6 +101,9 @@ begin
     dig_out_o  <= reg_dig_out_s;
     dig_in_o   <= dig_in_i;
     adc_data_o <= adc_values_s(to_integer(unsigned(adc_ch_i)));
+
+    motor0_speed_o <= reg_m0_speed_s;
+    motor1_speed_o <= reg_m1_speed_s;
 
     status_byte_o(0) <= '1';
     status_byte_o(1) <= '1';

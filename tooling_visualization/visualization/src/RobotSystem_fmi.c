@@ -49,6 +49,10 @@
 #define VR_PWM2_A       16 // output, Boolean
 #define VR_PWM2_B       17 // output, Boolean
 #define VR_PWM2_C       18 // output, Boolean
+#define VR_MOTOR0_SPEED 19 // output, Integer (0-15, decoded commanded speed)
+#define VR_MOTOR1_SPEED 20 // output, Integer (0-15, decoded commanded speed)
+#define VR_READ_DATA    21 // output, Integer
+#define VR_READ_VALID   22 // output, Boolean (1-cycle pulse - see note in fmi2DoStep)
 
 typedef struct {
     HANDLE child_process;
@@ -66,6 +70,8 @@ typedef struct {
     int sys_state, active_seq, error_code, tool_flags, dig_out;
     int pwm1_a, pwm1_b, pwm1_c;
     int pwm2_a, pwm2_b, pwm2_c;
+    int motor0_speed, motor1_speed;
+    int read_data, read_valid;
 } ModelInstance;
 
 static int spawn_child(ModelInstance *m, const char *resource_dir) {
@@ -340,6 +346,7 @@ FMI2_Export fmi2Status fmi2GetBoolean(fmi2Component c, const fmi2ValueReference 
         if (vr[i] == VR_PWM2_A) value[i] = m->pwm2_a;
         if (vr[i] == VR_PWM2_B) value[i] = m->pwm2_b;
         if (vr[i] == VR_PWM2_C) value[i] = m->pwm2_c;
+        if (vr[i] == VR_READ_VALID) value[i] = m->read_valid;
     }
     return fmi2OK;
 }
@@ -354,6 +361,9 @@ FMI2_Export fmi2Status fmi2GetInteger(fmi2Component c, const fmi2ValueReference 
         if (vr[i] == VR_ERROR_CODE)  value[i] = m->error_code;
         if (vr[i] == VR_TOOL_FLAGS)  value[i] = m->tool_flags;
         if (vr[i] == VR_DIG_OUT)     value[i] = m->dig_out;
+        if (vr[i] == VR_READ_DATA)   value[i] = m->read_data;
+        if (vr[i] == VR_MOTOR0_SPEED) value[i] = m->motor0_speed;
+        if (vr[i] == VR_MOTOR1_SPEED) value[i] = m->motor1_speed;
     }
     return fmi2OK;
 }
@@ -396,10 +406,14 @@ FMI2_Export fmi2Status fmi2DoStep(fmi2Component c, fmi2Real currentTime,
 
     int sys_state, active_seq, error_code, tool_flags, dig_out;
     int pwm1_a, pwm1_b, pwm1_c, pwm2_a, pwm2_b, pwm2_c;
-    int parsed = sscanf(result, "RESULT %d %d %d %d %d %d %d %d %d %d %d",
+    int motor0_speed, motor1_speed;
+    int read_data, read_valid;
+    int parsed = sscanf(result, "RESULT %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d",
                          &sys_state, &active_seq, &error_code, &tool_flags, &dig_out,
-                         &pwm1_a, &pwm1_b, &pwm1_c, &pwm2_a, &pwm2_b, &pwm2_c);
-    if (parsed != 11) return fmi2Error;
+                         &pwm1_a, &pwm1_b, &pwm1_c, &pwm2_a, &pwm2_b, &pwm2_c,
+                         &motor0_speed, &motor1_speed,
+                         &read_data, &read_valid);
+    if (parsed != 15) return fmi2Error;
 
     fprintf(stderr, "[RobotSystem] call #%d result: sys_state=%d active_seq=%d error_code=%d dig_out=%d\n",
             call_count, sys_state, active_seq, error_code, dig_out);
@@ -411,6 +425,19 @@ FMI2_Export fmi2Status fmi2DoStep(fmi2Component c, fmi2Real currentTime,
     m->dig_out = dig_out;
     m->pwm1_a = pwm1_a; m->pwm1_b = pwm1_b; m->pwm1_c = pwm1_c;
     m->pwm2_a = pwm2_a; m->pwm2_b = pwm2_b; m->pwm2_c = pwm2_c;
+    m->motor0_speed = motor0_speed;
+    m->motor1_speed = motor1_speed;
+    m->read_data = read_data;
+    // NOTE: read_valid is the underlying VHDL signal's state at the exact
+    // end of this call's n_cycles - a genuine 1-cycle pulse. With large
+    // n_cycles (twin's coarse tick), a read completing mid-call will
+    // almost always have already reverted to 0 by the time this is
+    // sampled, so this will read 1 only in the rare case a read finishes
+    // on the very last cycle. read_data itself is safe to rely on
+    // though - it's a registered value that holds the last successful
+    // read regardless of when it happened, so twin should track that
+    // directly rather than gate display logic on read_valid.
+    m->read_valid = read_valid;
 
     return fmi2OK;
 }
